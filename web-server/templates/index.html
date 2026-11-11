@@ -25,8 +25,6 @@
         <section class="hero" aria-labelledby="dashboard-title">
             <div class="hero-copy">
                 <h1 id="dashboard-title">Roaster<br>dashboard</h1>
-                <p>Monitor temperatures, tune PID values, and retrieve roast logs from your Cupstone.</p>
-                <p class="eyebrow">Designed for your home, the stars, and beyond.</p>
             </div>
             <div class="hero-art">
                 <img src="{{ url_for('static', filename='img/cupstone-logo.png') }}"
@@ -39,7 +37,6 @@
                 <div class="panel-header">
                     <div>
                         <h2 id="sensors-title">Sensor readings</h2>
-                        <p>Thermocouple data from the roaster.</p>
                     </div>
                     <span class="status{% if temperature_c is not none %} status-ready{% endif %}">
                         {{ 'Reading available' if temperature_c is not none else 'Awaiting data' }}
@@ -61,7 +58,6 @@
                 <div class="panel-header">
                     <div>
                         <h2 id="controller-title">PID controller</h2>
-                        <p>Temperature setpoint and tuning gains.</p>
                     </div>
                 </div>
                 <form method="post"{% if pid_action %} action="{{ pid_action }}"{% endif %}>
@@ -92,7 +88,7 @@
             <section class="panel logs" id="logs" aria-labelledby="logs-title">
                 <div class="panel-header">
                     <div>
-                        <h2 id="logs-title">Roast logs</h2>
+                        <h2 id="logs-title">Data</h2>
                         <p>Download CSV files stored on the device.</p>
                     </div>
                 </div>
