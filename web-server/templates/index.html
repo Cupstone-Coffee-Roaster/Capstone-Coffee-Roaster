@@ -33,7 +33,9 @@
         </section>
 
         <div class="dashboard-grid">
-            <section class="panel" id="sensors" aria-labelledby="sensors-title">
+            <section class="panel" id="sensors" aria-labelledby="sensors-title"
+                     data-sensor-url="{{ url_for('sensor_readings') }}"
+                     data-sensor-sample='{{ sensor_sample | tojson }}'>
                 <div class="panel-header">
                     <div>
                         <h2 id="sensors-title">Sensor readings</h2>
@@ -41,7 +43,7 @@
                     {% if 'temperature_c' in sensor_sample %}
                     <span class="status status-ready">Reading available</span>
                     {% else %}
-                    <span class="status status-waiting">Awaiting data</span>
+                    <span class="status status-waiting">{{ "Sensor unavailable" if sensor_sample.error else "Awaiting data" }}</span>
                     {% endif %}
                 </div>
                 <dl class="readings">
@@ -116,10 +118,11 @@
         const temperature = document.getElementById("temperature-value");
         const unit = document.getElementById("temperature-unit");
         const toggle = document.getElementById("temperature-toggle");
-        const status = document.querySelector("#sensors .status");
-        const sensorUrl = {{ url_for("sensor_readings") | tojson }};
+        const sensorPanel = document.getElementById("sensors");
+        const status = sensorPanel.querySelector(".status");
+        const sensorUrl = sensorPanel.dataset.sensorUrl;
         const refreshInterval = 200;
-        let sample = {{ sensor_sample | tojson }};
+        let sample = JSON.parse(sensorPanel.dataset.sensorSample);
         let showFahrenheit = false;
 
         function renderTemperature() {
@@ -136,17 +139,28 @@
         async function updateReadings() {
             const started = performance.now();
             let message;
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(), 2000);
             try {
-                const response = await fetch(sensorUrl, { cache: "no-store" });
+                const response = await fetch(sensorUrl, {
+                    cache: "no-store",
+                    signal: controller.signal,
+                });
                 if (!response.ok) {
                     throw new Error(`Sensor request failed (${response.status})`);
                 }
 
                 sample = await response.json();
                 renderTemperature();
-                message = Number.isFinite(sample.temperature_c) ? "Reading available" : "Awaiting data";
+                if (sample.error) {
+                    message = "Sensor unavailable";
+                } else {
+                    message = Number.isFinite(sample.temperature_c) ? "Reading available" : "Awaiting data";
+                }
             } catch {
                 message = "Update unavailable";
+            } finally {
+                clearTimeout(timeout);
             }
 
             const hasReading = message === "Reading available";

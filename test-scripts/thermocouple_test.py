@@ -25,17 +25,26 @@ def main():
             log.flush()
 
             next_sample = time.monotonic()
+            last_error = None
             while True:
-                temperature_c = thermocouple.temperature
-                sampled_at = datetime.now(timezone.utc)
-                temperature_f = temperature_c * 9 / 5 + 32
-                writer.writerow([
-                    sampled_at.isoformat(timespec="milliseconds"),
-                    temperature_c,
-                    round(temperature_f, 3),
-                ])
-                log.flush()
-                print(f"Temperature: {temperature_c} C {temperature_f} F", flush=True)
+                try:
+                    temperature_c = thermocouple.temperature
+                except (RuntimeError, OSError) as exc:
+                    error = str(exc) or type(exc).__name__
+                    if error != last_error:
+                        print(f"Thermocouple read failed: {error}", flush=True)
+                    last_error = error
+                else:
+                    last_error = None
+                    sampled_at = datetime.now(timezone.utc)
+                    temperature_f = temperature_c * 9 / 5 + 32
+                    writer.writerow([
+                        sampled_at.isoformat(timespec="milliseconds"),
+                        temperature_c,
+                        round(temperature_f, 3),
+                    ])
+                    log.flush()
+                    print(f"Temperature: {temperature_c} C {temperature_f} F", flush=True)
 
                 next_sample += SAMPLE_INTERVAL
                 delay = next_sample - time.monotonic()

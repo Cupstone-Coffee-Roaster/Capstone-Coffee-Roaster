@@ -7,6 +7,7 @@ from pathlib import Path
 from threading import Thread
 
 ROOT = Path(__file__).resolve().parent
+THERMOCOUPLE_ERROR = "Thermocouple read failed:"
 TEMPERATURE_LINE = re.compile(r"^Temperature:\s+(-?\d+(?:\.\d+)?)\s+C\b")
 
 
@@ -26,8 +27,12 @@ def main():
                             "temperature_c": temperature_c,
                             "temperature_f": temperature_c * 9 / 5 + 32,
                         }
+                    elif line.startswith(THERMOCOUPLE_ERROR):
+                        app.config["CUPSTONE_SENSOR_SAMPLE"] = {
+                            "error": line.removeprefix(THERMOCOUPLE_ERROR).strip(),
+                        }
         finally:
-            app.config.pop("CUPSTONE_SENSOR_SAMPLE", None)
+            app.config["CUPSTONE_SENSOR_SAMPLE"] = {"error": "Thermocouple output stopped"}
 
     try:
         thermocouple = subprocess.Popen(
