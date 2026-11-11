@@ -38,9 +38,11 @@
                     <div>
                         <h2 id="sensors-title">Sensor readings</h2>
                     </div>
-                    <span class="status{% if temperature_c is not none %} status-ready{% endif %}">
-                        {{ 'Reading available' if temperature_c is not none else 'Awaiting data' }}
-                    </span>
+                    {% if temperature_c is not none %}
+                    <span class="status status-ready">Reading available</span>
+                    {% else %}
+                    <span class="status status-waiting">Awaiting data</span>
+                    {% endif %}
                 </div>
                 <dl class="readings">
                     <div class="temperature">
