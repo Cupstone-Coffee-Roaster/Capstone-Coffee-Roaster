@@ -125,8 +125,6 @@
         function renderTemperature() {
             const value = showFahrenheit ? sample.temperature_f : sample.temperature_c;
             temperature.textContent = Number.isFinite(value) ? value.toFixed(1) : "—";
-            unit.textContent = showFahrenheit ? "°F" : "°C";
-            toggle.textContent = showFahrenheit ? "°C" : "°F";
             toggle.setAttribute("aria-label", showFahrenheit
                 ? "Show temperature in Celsius"
                 : "Show temperature in Fahrenheit");
