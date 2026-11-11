@@ -26,10 +26,13 @@ def main():
                 print(line, end="", flush=True)
                 match = TEMPERATURE_LINE.match(line)
                 if match:
+                    temperature_c = float(match.group(1))
                     latest_sample = {
-                        "temperature_c": float(match.group(1)),
+                        "temperature_c": temperature_c,
+                        "temperature_f": temperature_c * 9 / 5 + 32,
                         "sample_time": datetime.now().strftime("%H:%M:%S"),
                     }
+                    app.config["CUPSTONE_SENSOR_SAMPLE"] = latest_sample
 
     def add_sensor_data(sender, template, context, **kwargs):
         if template.name == "index.html":

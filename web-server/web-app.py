@@ -26,6 +26,9 @@ def index():
         csv_files=csv_files,
     )
 
+@app.route("/api/sensors")
+def sensor_readings():
+    return jsonify(app.config.get("CUPSTONE_SENSOR_SAMPLE", {}))
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000, debug=True)
