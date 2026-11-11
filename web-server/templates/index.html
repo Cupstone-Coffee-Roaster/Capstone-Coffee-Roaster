@@ -1,10 +1,115 @@
-<!DOCTYPE html>
+<!doctype html>
+<html lang="en">
 <head>
-    <title>Cupstone - Compact Coffee Roaster</title>
-    <meta charset="UTF-8">
-    <link rel="stylesheet" href="{{ url_for('static', filename= 'css/style.css') }}">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Roaster Dashboard | Cupstone</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
 <body>
-    <h1>Cupstone</h1>
-    <p>A compact coffee roaster built for the home, the stars, and beyond.</p>
+    <header class="site-header">
+        <div class="shell header-inner">
+            <a class="brand" href="{{ url_for('index') }}">
+                <span class="brand-bean" aria-hidden="true"></span>
+                <span>Cupstone</span>
+            </a>
+            <nav aria-label="Dashboard sections">
+                <a href="#sensors">Sensors</a>
+                <a href="#controller">PID controller</a>
+                <a href="#logs">Roast logs</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="shell dashboard">
+        <section class="hero" aria-labelledby="dashboard-title">
+            <div class="hero-copy">
+                <p class="eyebrow">Compact Coffee Roaster</p>
+                <h1 id="dashboard-title">Roaster<br>dashboard</h1>
+                <p>Monitor temperatures, tune PID values, and retrieve roast logs from your Cupstone.</p>
+            </div>
+            <div class="hero-art">
+                <img src="{{ url_for('static', filename='img/cupstone-logo.png') }}"
+                     width="595" height="346" alt="Cupstone Compact Coffee Roaster">
+            </div>
+        </section>
+
+        <div class="dashboard-grid">
+            <section class="panel" id="sensors" aria-labelledby="sensors-title">
+                <div class="panel-header">
+                    <div>
+                        <h2 id="sensors-title">Sensor readings</h2>
+                        <p>Thermocouple data from the roaster.</p>
+                    </div>
+                    <span class="status{% if temperature_c is not none %} status-ready{% endif %}">
+                        {{ 'Reading available' if temperature_c is not none else 'Awaiting data' }}
+                    </span>
+                </div>
+                <dl class="readings">
+                    <div class="temperature">
+                        <dt>Thermocouple</dt>
+                        <dd><span class="temperature-value">{{ '%.1f'|format(temperature_c) if temperature_c is not none else '—' }}</span> °C</dd>
+                    </div>
+                    <div class="sample">
+                        <dt>Last sample</dt>
+                        <dd>{{ sample_time or 'No readings yet' }}</dd>
+                    </div>
+                </dl>
+            </section>
+
+            <section class="panel" id="controller" aria-labelledby="controller-title">
+                <div class="panel-header">
+                    <div>
+                        <h2 id="controller-title">PID controller</h2>
+                        <p>Temperature setpoint and tuning gains.</p>
+                    </div>
+                </div>
+                <form method="post"{% if pid_action %} action="{{ pid_action }}"{% endif %}>
+                    <fieldset{% if not pid_action %} disabled{% endif %}>
+                        <legend class="sr-only">PID settings</legend>
+                        <div class="pid-fields">
+                            <label class="setpoint" for="refpt">Setpoint (°C)
+                                <input id="refpt" name="refpt" type="number" step="any" required placeholder="—" value="{{ pid.get('refpt', '') }}">
+                            </label>
+                            <label for="kp">Kp
+                                <input id="kp" name="kp" type="number" step="any" required placeholder="—" value="{{ pid.get('kp', '') }}">
+                            </label>
+                            <label for="ki">Ki
+                                <input id="ki" name="ki" type="number" step="any" required placeholder="—" value="{{ pid.get('ki', '') }}">
+                            </label>
+                            <label for="kd">Kd
+                                <input id="kd" name="kd" type="number" step="any" required placeholder="—" value="{{ pid.get('kd', '') }}">
+                            </label>
+                        </div>
+                        <div class="pid-footer">
+                            <button type="submit">Apply settings</button>
+                            {% if not pid_action %}<p>Controller connection pending.</p>{% endif %}
+                        </div>
+                    </fieldset>
+                </form>
+            </section>
+
+            <section class="panel logs" id="logs" aria-labelledby="logs-title">
+                <div class="panel-header">
+                    <div>
+                        <h2 id="logs-title">Roast logs</h2>
+                        <p>Download CSV files stored on the device.</p>
+                    </div>
+                </div>
+                {% if csv_files %}
+                <ul class="file-list">
+                    {% for file in csv_files %}
+                    <li><span>{{ file.name }}</span><a class="button" href="{{ file.url }}" download aria-label="Download {{ file.name }}">Download CSV</a></li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <div class="logs-empty">
+                    <span>No CSV files available yet.</span>
+                    <button type="button" disabled>Download CSV</button>
+                </div>
+                {% endif %}
+            </section>
+        </div>
+    </main>
 </body>
+</html>
