@@ -8,9 +8,25 @@
     --line: #ddd0c2;
     --coffee: #824527;
     --coffee-dark: #532b18;
-    font-family: "Inter", "Geist", system-ui, sans-serif;
+    font-family: "League Spartan", sans-serif;
     color: var(--ink);
     background: var(--paper);
+}
+
+@font-face {
+    font-family: 'Quicksand';
+    src: url('../fonts/Quicksand-VariableFont_wght.ttf') format('ttf');
+    font-weight: normal;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'League Spartan';
+    src: url('../fonts/LeagueSpartan-VariableFont_wght.ttf') format('ttf');
+    font-weight: normal;
+    font-style: normal;
+    font-display: swap;
 }
 
 * { box-sizing: border-box; }
