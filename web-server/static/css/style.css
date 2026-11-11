@@ -231,6 +231,7 @@ dt, label {
     color: var(--muted);
     font-size: .78rem;
     font-weight: 700;
+    font-family: 'Quicksand', sans-serif;
 }
 
 dd { margin: 0; }
