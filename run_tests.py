@@ -3,11 +3,8 @@ import runpy
 import signal
 import subprocess
 import sys
-from datetime import datetime
 from pathlib import Path
 from threading import Thread
-
-from flask import before_render_template
 
 ROOT = Path(__file__).resolve().parent
 TEMPERATURE_LINE = re.compile(r"^Temperature:\s+(-?\d+(?:\.\d+)?)\s+C\b")
@@ -15,30 +12,22 @@ TEMPERATURE_LINE = re.compile(r"^Temperature:\s+(-?\d+(?:\.\d+)?)\s+C\b")
 
 def main():
     app = runpy.run_path(str(ROOT / "web-server" / "web-app.py"))["app"]
-    latest_sample = {}
     processes = []
 
     def read_thermocouple_output(output):
-        nonlocal latest_sample
-
-        with output:
-            for line in output:
-                print(line, end="", flush=True)
-                match = TEMPERATURE_LINE.match(line)
-                if match:
-                    temperature_c = float(match.group(1))
-                    latest_sample = {
-                        "temperature_c": temperature_c,
-                        "temperature_f": temperature_c * 9 / 5 + 32,
-                        "sample_time": datetime.now().strftime("%H:%M:%S"),
-                    }
-                    app.config["CUPSTONE_SENSOR_SAMPLE"] = latest_sample
-
-    def add_sensor_data(sender, template, context, **kwargs):
-        if template.name == "index.html":
-            context.update(latest_sample)
-
-    before_render_template.connect(add_sensor_data, app)
+        try:
+            with output:
+                for line in output:
+                    print(line, end="", flush=True)
+                    match = TEMPERATURE_LINE.match(line)
+                    if match:
+                        temperature_c = float(match.group(1))
+                        app.config["CUPSTONE_SENSOR_SAMPLE"] = {
+                            "temperature_c": temperature_c,
+                            "temperature_f": temperature_c * 9 / 5 + 32,
+                        }
+        finally:
+            app.config.pop("CUPSTONE_SENSOR_SAMPLE", None)
 
     try:
         thermocouple = subprocess.Popen(

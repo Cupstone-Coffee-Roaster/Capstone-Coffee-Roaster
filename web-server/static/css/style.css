@@ -254,14 +254,10 @@ dd { margin: 0; }
     font-variant-numeric: tabular-nums;
 }
 
-.sample {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: 12px;
-    padding-top: 12px;
-    color: var(--muted);
-    font-size: .78rem;
+button.unit-toggle {
+    margin-inline-start: auto;
+    min-height: 32px;
+    padding: 4px 10px;
 }
 
 fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }

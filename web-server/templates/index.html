@@ -38,7 +38,7 @@
                     <div>
                         <h2 id="sensors-title">Sensor readings</h2>
                     </div>
-                    {% if temperature_c is not none %}
+                    {% if 'temperature_c' in sensor_sample %}
                     <span class="status status-ready">Reading available</span>
                     {% else %}
                     <span class="status status-waiting">Awaiting data</span>
@@ -48,19 +48,13 @@
                     <div class="temperature">
                         <dt>Thermocouple</dt>
                         <dd>
-                            <span class="temperature-value" id="temperature-c">
-                                {{ '%.1f'|format(temperature_c) if temperature_c is not none else '—' }}
-                            </span> °C
+                            <span class="temperature-value" id="temperature-value">
+                                {{ '%.1f'|format(sensor_sample.temperature_c) if 'temperature_c' in sensor_sample else '—' }}
+                            </span>
+                            <span id="temperature-unit">°C</span>
+                            <button class="unit-toggle" type="button" id="temperature-toggle"
+                                    aria-label="Show temperature in Fahrenheit">°F</button>
                         </dd>
-                        <dd>
-                            <span class="temperature-value" id="temperature-f">
-                                {{ '%.1f'|format(temperature_f) if temperature_f is defined else '—' }}
-                            </span> °F
-                        </dd>
-                    </div>
-                    <div class="sample">
-                        <dt>Last sample</dt>
-                        <dd>{{ sample_time or 'No readings yet' }}</dd>
                     </div>
                 </dl>
             </section>
@@ -119,41 +113,53 @@
         </div>
     </main>
     <script>
-        const celsius = document.getElementById("temperature-c");
-        const fahrenheit = document.getElementById("temperature-f");
-        const lastSample = document.getElementById("last-sample");
+        const temperature = document.getElementById("temperature-value");
+        const unit = document.getElementById("temperature-unit");
+        const toggle = document.getElementById("temperature-toggle");
         const status = document.querySelector("#sensors .status");
         const sensorUrl = {{ url_for("sensor_readings") | tojson }};
-        
-        function formatTemperature(value) {
-            return Number.isFinite(value) ? value.toFixed(1) : "—";
+        const refreshInterval = 200;
+        let sample = {{ sensor_sample | tojson }};
+        let showFahrenheit = false;
+
+        function renderTemperature() {
+            const value = showFahrenheit ? sample.temperature_f : sample.temperature_c;
+            temperature.textContent = Number.isFinite(value) ? value.toFixed(1) : "—";
+            unit.textContent = showFahrenheit ? "°F" : "°C";
+            toggle.textContent = showFahrenheit ? "°C" : "°F";
+            toggle.setAttribute("aria-label", showFahrenheit
+                ? "Show temperature in Celsius"
+                : "Show temperature in Fahrenheit");
         }
-    
+
+        toggle.addEventListener("click", () => {
+            showFahrenheit = !showFahrenheit;
+            renderTemperature();
+        });
+
         async function updateReadings() {
+            const started = performance.now();
+            let message;
             try {
                 const response = await fetch(sensorUrl, { cache: "no-store" });
                 if (!response.ok) {
                     throw new Error(`Sensor request failed (${response.status})`);
                 }
-            
-                const sample = await response.json();
-                const hasReading = Number.isFinite(sample.temperature_c);
-            
-                celsius.textContent = formatTemperature(sample.temperature_c);
-                fahrenheit.textContent = formatTemperature(sample.temperature_f);
-                lastSample.textContent = sample.sample_time ?? "No readings yet";
-                status.textContent = hasReading ? "Reading available" : "Awaiting data";
-                status.classList.toggle("status-ready", hasReading);
-                status.classList.toggle("status-waiting", !hasReading);
+
+                sample = await response.json();
+                renderTemperature();
+                message = Number.isFinite(sample.temperature_c) ? "Reading available" : "Awaiting data";
             } catch {
-                status.textContent = "Update unavailable";
-                status.classList.remove("status-ready");
-                status.classList.add("status-waiting");
-            } finally {
-                setTimeout(updateReadings, 1000);
+                message = "Update unavailable";
             }
+
+            const hasReading = message === "Reading available";
+            status.textContent = message;
+            status.classList.toggle("status-ready", hasReading);
+            status.classList.toggle("status-waiting", !hasReading);
+            setTimeout(updateReadings, Math.max(0, refreshInterval - (performance.now() - started)));
         }
-    
+
         updateReadings();
     </script>
 </body>

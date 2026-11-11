@@ -3,3 +3,6 @@
 venv/
 env/
 ENV/
+
+# On-device thermocouple logs
+/data/
