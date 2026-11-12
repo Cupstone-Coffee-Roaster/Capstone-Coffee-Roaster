@@ -22,7 +22,7 @@ display = ST7789(
 from pathlib import Path
 from PIL import Image, ImageOps
 
-logo_path = Path("~/repo/Capstone-Coffee-Roaster/web-server/static/img/cupstone-logo.png")
+logo_path = Path.home() / "repo/Capstone-Coffee-Roaster/web-server/static/img/cupstone-logo.png"
 
 with Image.open(logo_path) as source:
     logo = ImageOps.contain(source.convert("RGBA"), (width, height))
