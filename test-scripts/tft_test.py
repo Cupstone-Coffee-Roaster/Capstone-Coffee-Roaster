@@ -29,7 +29,7 @@ logo_path = Path.home() / "repo/Capstone-Coffee-Roaster/web-server/static/img/cu
 with Image.open(logo_path) as source:
     logo = ImageOps.contain(source.convert("RGBA"), (width, height))
 
-frame = Image.new("RGB", (width, height), "black")
+frame = Image.new("RGB", (width, height), "white")
 x = (width - logo.width) // 2
 y = (height - logo.height) // 2
 frame.paste(logo, (x, y), logo.getchannel("A"))
