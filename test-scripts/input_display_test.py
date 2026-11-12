@@ -5,11 +5,12 @@ import board
 import digitalio
 from adafruit_rgb_display.st7789 import ST7789
 from gpiozero import Button, DigitalInputDevice
-from PIL import Image, ImageDraw, ImageFont, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps
 
 
 WIDTH, HEIGHT = 240, 320
 ROTATION = 180
+SPI_HZ = 12_000_000
 USE_BGR = False  # Set True if your working display test swaps red and blue.
 LOGO_PATH = (
     Path.home() / "repo/Capstone-Coffee-Roaster/web-server/static/img/cupstone-logo.png"
@@ -25,7 +26,7 @@ def make_display():
         rst=digitalio.DigitalInOut(board.D24),
         width=WIDTH,
         height=HEIGHT,
-        baudrate=4_000_000,
+        baudrate=SPI_HZ,
     )
     display.write(0x20)  # Disable display inversion for this panel.
     if USE_BGR:
@@ -85,7 +86,7 @@ def draw_screen(page, selected, fonts):
             )
         draw.text((16, 280), "Turn to move\nPress to open", font=body, fill="#c4cbd2")
     elif page == "Show logo":
-        frame.paste("black", (0, 0, WIDTH, HEIGHT))
+        frame.paste("white", (0, 0, WIDTH, HEIGHT))
         try:
             with Image.open(LOGO_PATH) as source:
                 logo = ImageOps.contain(source.convert("RGBA"), (WIDTH - 24, HEIGHT - 56))
@@ -103,6 +104,19 @@ def draw_screen(page, selected, fonts):
     if page != "Menu":
         draw.text((16, 289), "K0  Back", font=body, fill="white")
     return frame
+
+def update_display(display, frame, previous=None):
+    # Find the changed region in the panel's coordinates after rotation.
+    frame = frame.rotate(ROTATION, expand=True)
+    if previous is None:
+        display.image(frame)
+    else:
+        bounds = ImageChops.difference(previous, frame).getbbox()
+        if bounds is not None:
+            left, top, _, _ = bounds
+            display.image(frame.crop(bounds), x=left, y=top)
+    return frame
+
 
 
 def main():
@@ -122,7 +136,7 @@ def main():
         select.when_pressed = lambda: events.put("select")
         back.when_released = lambda: events.put("back")
 
-        display.image(draw_screen(page, selected, fonts), rotation=ROTATION)
+        previous = update_display(display, draw_screen(page, selected, fonts))
         # Callbacks queue input while this thread owns the UI and display.
         while True:
             action = events.get()
@@ -138,7 +152,7 @@ def main():
                 page = "Menu"
             else:
                 continue
-            display.image(draw_screen(page, selected, fonts), rotation=ROTATION)
+            previous = update_display(display, draw_screen(page, selected, fonts), previous)
 
 
 if __name__ == "__main__":
