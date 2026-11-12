@@ -19,15 +19,17 @@ display = ST7789(
     baudrate=4_000_000,
 )
 
-image = Image.new("RGB", (width, height), "black")
-draw = ImageDraw.Draw(image)
+from pathlib import Path
+from PIL import Image, ImageOps
 
-draw.rectangle((0, 0, width - 1, height - 1), outline="white", width=2)
-draw.text((12, 16), "ST7789 OK - 240 x 320", fill="white")
+logo_path = Path("~/repo/Capstone-Coffee-Roaster/web-server/static/img/cupstone-logo.png")
 
-for index, color in enumerate(("red", "green", "blue")):
-    top = 48 + index * 86
-    draw.rectangle((12, top, width - 13, top + 74), fill=color)
+with Image.open(logo_path) as source:
+    logo = ImageOps.contain(source.convert("RGBA"), (width, height))
 
-display.image(image)
-print("Test pattern sent.")
+frame = Image.new("RGB", (width, height), "black")
+x = (width - logo.width) // 2
+y = (height - logo.height) // 2
+frame.paste(logo, (x, y), logo.getchannel("A"))
+
+display.image(frame)
