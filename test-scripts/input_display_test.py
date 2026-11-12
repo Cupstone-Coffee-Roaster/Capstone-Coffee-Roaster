@@ -10,7 +10,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps
 
 WIDTH, HEIGHT = 240, 320
 ROTATION = 180
-SPI_HZ = 18_000_000
+SPI_HZ = 24_000_000
 USE_BGR = False 
 LOGO_PATH = (
     Path.home() / "repo/Capstone-Coffee-Roaster/web-server/static/img/cupstone-logo.png"
