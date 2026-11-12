@@ -19,6 +19,8 @@ display = ST7789(
     baudrate=4_000_000,
 )
 
+display.write(0x20)  # INVOFF
+
 from pathlib import Path
 from PIL import Image, ImageOps
 
@@ -32,4 +34,4 @@ x = (width - logo.width) // 2
 y = (height - logo.height) // 2
 frame.paste(logo, (x, y), logo.getchannel("A"))
 
-display.image(frame)
+display.image(frame, rotation=180)
