@@ -29,17 +29,22 @@ void DG_DrawFrame(void)
     static unsigned char frame[TFT_WIDTH * TFT_HEIGHT * 2];
     size_t offset = 0;
 
-    // Stretch Doom's 320x200 pixels to 4:3 and rotate for the mounted panel.
-    for (int y = TFT_HEIGHT - 1; y >= 0; --y) {
-        int row = y * SCREENHEIGHT / TFT_HEIGHT * SCREENWIDTH;
-        for (int x = TFT_WIDTH - 1; x >= 0; --x) {
-            uint32_t rgb = DG_ScreenBuffer[row + x * SCREENWIDTH / TFT_WIDTH];
-            uint16_t pixel = ((rgb >> 8) & 0xf800) | ((rgb >> 5) & 0x07e0)
-                             | ((rgb >> 3) & 0x001f);
+    for (int y = 0; y < TFT_HEIGHT; ++y) {
+        for (int x = 0; x < TFT_WIDTH; ++x) {
+            // Map each panel pixel to the Doom frame, rotated 90 degrees.
+            int source_x = y * SCREENWIDTH / TFT_HEIGHT;
+            int source_y = SCREENHEIGHT - 1 - x * SCREENHEIGHT / TFT_WIDTH;
+            uint32_t rgb = DG_ScreenBuffer[source_y * SCREENWIDTH + source_x];
+
+            // Convert to RGB565 and send the high byte first.
+            uint16_t pixel = ((rgb >> 8) & 0xf800)
+                           | ((rgb >> 5) & 0x07e0)
+                           | ((rgb >> 3) & 0x001f);
             frame[offset++] = pixel >> 8;
             frame[offset++] = pixel;
         }
     }
+
     if (fwrite(frame, 1, sizeof(frame), frames) != sizeof(frame) || fflush(frames))
         exit(1);
 }
