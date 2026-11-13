@@ -9,8 +9,8 @@
 #include "g_game.h"
 #include "i_video.h"
 
-#define TFT_WIDTH 160
-#define TFT_HEIGHT 120
+#define TFT_WIDTH 240
+#define TFT_HEIGHT 320
 
 _Static_assert(DOOMGENERIC_RESX == SCREENWIDTH && DOOMGENERIC_RESY == SCREENHEIGHT,
                "Build DoomGeneric with DOOMGENERIC_RESX=320 and DOOMGENERIC_RESY=200");
