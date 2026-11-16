@@ -10,7 +10,7 @@
 #include "i_video.h"
 
 #define TFT_WIDTH 240
-#define TFT_HEIGHT 320
+#define TFT_HEIGHT 180
 
 _Static_assert(DOOMGENERIC_RESX == SCREENWIDTH && DOOMGENERIC_RESY == SCREENHEIGHT,
                "Build DoomGeneric with DOOMGENERIC_RESX=320 and DOOMGENERIC_RESY=200");
@@ -31,9 +31,9 @@ void DG_DrawFrame(void)
 
     for (int y = 0; y < TFT_HEIGHT; ++y) {
         for (int x = 0; x < TFT_WIDTH; ++x) {
-            // Map each panel pixel to the Doom frame, rotated 90 degrees.
-            int source_x = y * SCREENWIDTH / TFT_HEIGHT;
-            int source_y = SCREENHEIGHT - 1 - x * SCREENHEIGHT / TFT_WIDTH;
+            // Scale to 4:3 and rotate 180 degrees for the mounted panel.
+            int source_x = (TFT_WIDTH - 1 - x) * SCREENWIDTH / TFT_WIDTH;
+            int source_y = (TFT_HEIGHT - 1 - y) * SCREENHEIGHT / TFT_HEIGHT;
             uint32_t rgb = DG_ScreenBuffer[source_y * SCREENWIDTH + source_x];
 
             // Convert to RGB565 and send the high byte first.

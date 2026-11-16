@@ -14,7 +14,7 @@ from gpiozero import Button, DigitalInputDevice
 SPI_HZ = 12_000_000
 USE_BGR = False
 REVERSE_KNOB = False
-FRAME_WIDTH, FRAME_HEIGHT = 240, 320
+FRAME_WIDTH, FRAME_HEIGHT = 240, 180
 FRAME_BYTES = FRAME_WIDTH * FRAME_HEIGHT * 2
 
 
@@ -27,8 +27,8 @@ def play(engine, wad):
         digitalio.DigitalInOut(board.D24) as reset,
         DigitalInputDevice(17, pull_up=True) as a,
         DigitalInputDevice(27, pull_up=True) as b,
-        Button(22, pull_up=True, bounce_time=0.03) as fire,
-        Button(23, pull_up=True, bounce_time=0.03) as back,
+        Button(22, pull_up=True, bounce_time=0.03) as quit_button,
+        Button(23, pull_up=True, bounce_time=0.03) as fire,
     ):
         display = ST7789(spi, cs=None, dc=dc, rst=reset, baudrate=SPI_HZ)
         display.write(0x20)  # Disable inversion on this panel.
@@ -58,7 +58,7 @@ def play(engine, wad):
             channel.when_activated = channel.when_deactivated = turn
         fire.when_pressed = lambda: inputs.put(b"F")
         fire.when_released = lambda: inputs.put(b"f")
-        back.when_pressed = stop.set
+        quit_button.when_pressed = stop.set
 
         command = [str(engine), "-iwad", str(wad), "-nosound", "-warp", "1", "1"]
         with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as doom:
