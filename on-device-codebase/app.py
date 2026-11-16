@@ -67,6 +67,11 @@ def load_fonts():
         body = ImageFont.truetype(
             str(fonts_dir / "Quicksand-VariableFont_wght.ttf"), 16
         )
+        heading.set_variation_by_axes([700])  # Bold
+        body.set_variation_by_axes([400])     # Regular
+
+        for font in (heading, body):
+            print(f"Loaded {font.getname()} from {font.path}", flush=True)
         return heading, body
     except OSError:
         font = ImageFont.load_default()
