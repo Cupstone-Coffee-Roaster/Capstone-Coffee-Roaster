@@ -81,6 +81,7 @@ def load_fonts():
 def draw_screen(page, selected, fonts):
     frame = Image.new("RGB", (WIDTH, HEIGHT), "#fffdf9")
     draw = ImageDraw.Draw(frame)
+    draw.fontmode = "1"
     heading, body = fonts
 
     if page == "Menu":
