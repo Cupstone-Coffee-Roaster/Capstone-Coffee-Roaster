@@ -73,7 +73,8 @@ def load_fonts():
         for font in (heading, body):
             print(f"Loaded {font.getname()} from {font.path}", flush=True)
         return heading, body
-    except OSError:
+    except OSError as error:
+        print(f"Font load failed in {fonts_dir}: {error}", flush=True)
         font = ImageFont.load_default()
         return font, font
 
@@ -89,7 +90,7 @@ def draw_screen(page, selected, fonts):
             active = index == selected
             draw.rounded_rectangle(
                 (12, top, WIDTH - 13, top + 44),
-                radius=6,
+                radius=12,
                 fill="#824527" if active else "#eae1d6",
             )
             draw.text(
