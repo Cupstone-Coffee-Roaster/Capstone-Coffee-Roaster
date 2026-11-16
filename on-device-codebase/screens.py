@@ -1,0 +1,1 @@
+# This script redraws the current roast status overlay during the roast process. Unknown if we will need this yet.

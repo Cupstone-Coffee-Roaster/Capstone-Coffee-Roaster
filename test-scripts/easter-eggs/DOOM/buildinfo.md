@@ -1,6 +1,8 @@
 Just a quick guide on how to rebuld DOOM on the roaster.
 *This easter egg was built for fun, and uses the doomgeneric library on github. All credit goes to the creator of that project, I'm pretty sure its what everyone uses to port DOOM to everything.*
 
+[https://github.com/ozkl/doomgeneric](https://github.com/ozkl/doomgeneric)
+
 How to rebuild on pi with changes:
 
 ```
