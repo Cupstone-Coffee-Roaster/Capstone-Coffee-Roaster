@@ -78,24 +78,23 @@ def load_fonts():
         return font, font
 
 def draw_screen(page, selected, fonts):
-    frame = Image.new("RGB", (WIDTH, HEIGHT), "#11151a")
+    frame = Image.new("RGB", (WIDTH, HEIGHT), "#fffdf9")
     draw = ImageDraw.Draw(frame)
     heading, body = fonts
 
     if page == "Menu":
-        draw.text((16, 22), "Cupstone", font=heading, fill="white")
+        draw.text((16, 22), "Cupstone", font=heading, fill="#201a16")
         for index, label in enumerate(MENU_ITEMS):
             top = 86 + 56 * index
             active = index == selected
             draw.rounded_rectangle(
                 (12, top, WIDTH - 13, top + 44),
                 radius=6,
-                fill="#f3be79" if active else "#252c34",
+                fill="#824527" if active else "#eae1d6",
             )
             draw.text(
-                (24, top + 11), label, font=body, fill="#11151a" if active else "white"
+                (24, top + 11), label, font=body, fill="#fffdf9" if active else "#201a16"
             )
-        draw.text((16, 280), "Turn to move\nPress to open", font=body, fill="#c4cbd2")
     elif page == "Show logo":
         frame.paste("white", (0, 0, WIDTH, HEIGHT))
         try:
