@@ -78,7 +78,7 @@ def load_fonts():
         font = ImageFont.load_default()
         return font, font
 
-def draw_crisp_text(frame, draw, position, text, font, color, strength=1.35):
+def draw_crisp_text(frame, draw, position, text, font, color, strength=1.5):
     left, top, right, bottom = draw.textbbox(position, text, font=font)
     mask = Image.new("L", (right - left, bottom - top))
     x, y = position
