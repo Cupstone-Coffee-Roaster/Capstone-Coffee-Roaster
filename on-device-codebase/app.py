@@ -65,7 +65,7 @@ def load_fonts():
             str(fonts_dir / "LeagueSpartan-VariableFont_wght.ttf"), 24
         )
         body = ImageFont.truetype(
-            str(fonts_dir / "AtkinsonHyperlegible-Regular.ttf"), 16
+            str(fonts_dir / "AtkinsonHyperlegibleNextVF-Variable.ttf"), 16
         )
         heading.set_variation_by_axes([700])  # Bold
         body.set_variation_by_axes([500])     # Regular
