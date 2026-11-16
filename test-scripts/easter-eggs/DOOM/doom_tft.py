@@ -11,7 +11,7 @@ from adafruit_rgb_display.st7789 import ST7789
 from gpiozero import Button, DigitalInputDevice
 
 
-SPI_HZ = 12_000_000
+SPI_HZ = 40_000_000
 USE_BGR = False
 REVERSE_KNOB = False
 FRAME_WIDTH, FRAME_HEIGHT = 240, 180
