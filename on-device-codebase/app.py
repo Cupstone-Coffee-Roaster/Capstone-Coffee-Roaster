@@ -2,6 +2,8 @@
 
 from pathlib import Path
 from queue import Queue
+import subprocess
+from time import sleep
 
 import board
 import digitalio
@@ -14,10 +16,10 @@ WIDTH, HEIGHT = 240, 320
 ROTATION = 180
 SPI_HZ = 40_000_000
 USE_BGR = False 
-LOGO_PATH = (
-    Path.home() / "repo/Capstone-Coffee-Roaster/web-server/static/img/cupstone-logo.png"
-)
+STATIC_DIR = Path(__file__).resolve().parents[1] / "web-server" / "static"
+LOGO_PATH = STATIC_DIR / "img" / "cupstone-logo.png"
 MENU_ITEMS = ("Select Roast Profile", "Build a Profile", "Begin Roasting", "View Data Logs")
+POWER_SELECTION = len(MENU_ITEMS)
 
 
 def make_display():
@@ -58,7 +60,7 @@ def watch_encoder(a, b, events):
         channel.when_deactivated = read_knob
 
 def load_fonts():
-    fonts_dir = Path(__file__).resolve().parents[1] / "web-server" / "static" / "fonts"
+    fonts_dir = STATIC_DIR / "fonts"
 
     try:
         heading = ImageFont.truetype(
@@ -78,13 +80,34 @@ def load_fonts():
         font = ImageFont.load_default()
         return font, font
 
+
+def draw_header(frame, draw, heading, power_selected):
+    # Match the web header's rotated bean, dark rim, and curved seam.
+    bean = Image.new("RGBA", (128, 128))
+    icon = ImageDraw.Draw(bean)
+    icon.ellipse((27, 14, 100, 113), fill="#824527")
+    icon.arc((27, 14, 100, 113), 288, 72, fill="#532b18", width=10)
+    icon.arc((59, 30, 82, 97), 90, 270, fill="#532b18", width=8)
+    bean = bean.rotate(-37, resample=Image.Resampling.BICUBIC)
+    bean = bean.resize((32, 32), Image.Resampling.LANCZOS)
+    frame.paste(bean, (12, 17), bean)
+    draw.text((50, 22), "Cupstone", font=heading, fill="#201a16")
+
+    draw.rounded_rectangle(
+        (192, 14, 228, 50), radius=9, fill="#824527" if power_selected else "#eae1d6"
+    )
+    ink = "#fffdf9" if power_selected else "#201a16"
+    draw.arc((202, 24, 218, 41), 305, 595, fill=ink, width=2)
+    draw.line((210, 21, 210, 32), fill=ink, width=2)
+
+
 def draw_screen(page, selected, fonts):
     frame = Image.new("RGB", (WIDTH, HEIGHT), "#fffdf9")
     draw = ImageDraw.Draw(frame)
     heading, body = fonts
 
     if page == "Menu":
-        draw.text((16, 22), "Cupstone", font=heading, fill="#201a16")
+        draw_header(frame, draw, heading, selected == POWER_SELECTION)
         for index, label in enumerate(MENU_ITEMS):
             top = 86 + 56 * index
             active = index == selected
@@ -96,7 +119,7 @@ def draw_screen(page, selected, fonts):
             draw.text(
                 (24, top + 11), label, font=body, fill="#fffdf9" if active else "#201a16"
             )
-    elif page == "Show logo":
+    elif page in ("Show logo", "Goodbye"):
         frame.paste("white", (0, 0, WIDTH, HEIGHT))
         try:
             with Image.open(LOGO_PATH) as source:
@@ -105,15 +128,21 @@ def draw_screen(page, selected, fonts):
             frame.paste(logo, position, logo.getchannel("A"))
         except OSError as error:
             print(f"Could not open logo: {error}", flush=True)
-            draw.text((16, 112), "Could not open logo", font=body, fill="white")
-            draw.text((16, 140), "Check the terminal", font=body, fill="#c4cbd2")
+            draw.text((16, 112), "Could not open logo", font=body, fill="#201a16")
+            draw.text((16, 140), "Check the terminal", font=body, fill="#695b50")
+        if page == "Goodbye":
+            draw.text((WIDTH // 2, 225), "Goodbye!", font=heading, fill="#201a16", anchor="mm")
+    elif page == "Shutdown failed":
+        draw.text((16, 32), "Shutdown failed", font=heading, fill="#201a16")
+        draw.text((16, 76), "Check the terminal.", font=body, fill="#695b50")
     else:
         for index, color in enumerate(("red", "green", "blue")):
             top = 16 + 86 * index
             draw.rectangle((12, top, WIDTH - 13, top + 72), fill=color)
 
-    if page != "Menu":
-        draw.text((16, 289), "K0  Back", font=body, fill="white")
+    if page not in ("Menu", "Goodbye"):
+        ink = "#201a16" if page in ("Show logo", "Shutdown failed") else "white"
+        draw.text((16, 289), "K0  Back", font=body, fill=ink)
     return frame
 
 def update_display(display, frame, previous=None):
@@ -153,10 +182,23 @@ def main():
             action = events.get()
             if page == "Menu":
                 if action == "select":
-                    page = MENU_ITEMS[selected]
+                    if selected == POWER_SELECTION:
+                        previous = update_display(
+                            display, draw_screen("Goodbye", selected, fonts), previous
+                        )
+                        sleep(5)
+                        try:
+                            subprocess.run(["systemctl", "--no-ask-password", "poweroff"], check=True)
+                        except (OSError, subprocess.CalledProcessError) as error:
+                            print(f"Power off failed: {error}", flush=True)
+                            page = "Shutdown failed"
+                        else:
+                            return
+                    else:
+                        page = MENU_ITEMS[selected]
                 elif action in ("next", "previous"):
                     delta = 1 if action == "next" else -1
-                    selected = (selected + delta) % len(MENU_ITEMS)
+                    selected = (selected + delta) % (len(MENU_ITEMS) + 1)
                 else:
                     continue
             elif action == "back":
