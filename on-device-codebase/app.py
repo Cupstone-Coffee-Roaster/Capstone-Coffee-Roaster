@@ -78,6 +78,18 @@ def load_fonts():
         font = ImageFont.load_default()
         return font, font
 
+def draw_crisp_text(frame, draw, position, text, font, color, strength=1.35):
+    left, top, right, bottom = draw.textbbox(position, text, font=font)
+    mask = Image.new("L", (right - left, bottom - top))
+    x, y = position
+    ImageDraw.Draw(mask).text((x - left, y - top), text, font=font, fill=255)
+
+    def sharpen(coverage):
+        adjusted = 128 + strength * (coverage - 128)
+        return max(0, min(255, round(adjusted)))
+
+    frame.paste(color, (left, top, right, bottom), mask.point(sharpen))
+
 def draw_screen(page, selected, fonts):
     frame = Image.new("RGB", (WIDTH, HEIGHT), "#fffdf9")
     draw = ImageDraw.Draw(frame)
@@ -93,8 +105,9 @@ def draw_screen(page, selected, fonts):
                 radius=12,
                 fill="#824527" if active else "#eae1d6",
             )
-            draw.text(
-                (24, top + 11), label, font=body, fill="#fffdf9" if active else "#201a16"
+            draw_crisp_text(
+                frame, draw, (24, top + 11), label, body,
+                "#fffdf9" if active else "#201a16",
             )
     elif page == "Show logo":
         frame.paste("white", (0, 0, WIDTH, HEIGHT))
