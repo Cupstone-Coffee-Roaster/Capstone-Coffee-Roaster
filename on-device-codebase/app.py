@@ -170,7 +170,7 @@ def main():
         DigitalInputDevice(17, pull_up=True) as a,
         DigitalInputDevice(27, pull_up=True) as b,
         Button(22, pull_up=True, bounce_time=0.03) as select,
-        Button(23, pull_up=True, bounce_time=0.03) as back,
+        Button(3, pull_up=True, bounce_time=0.03) as back,
     ):
         watch_encoder(a, b, events)
         select.when_pressed = lambda: events.put("select")

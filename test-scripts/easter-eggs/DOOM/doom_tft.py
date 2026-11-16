@@ -28,7 +28,7 @@ def play(engine, wad):
         DigitalInputDevice(17, pull_up=True) as a,
         DigitalInputDevice(27, pull_up=True) as b,
         Button(22, pull_up=True, bounce_time=0.03) as quit_button,
-        Button(23, pull_up=True, bounce_time=0.03) as fire,
+        Button(3, pull_up=True, bounce_time=0.03) as fire,
     ):
         display = ST7789(spi, cs=None, dc=dc, rst=reset, baudrate=SPI_HZ)
         display.write(0x20)  # Disable inversion on this panel.
