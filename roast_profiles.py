@@ -10,6 +10,7 @@ from tempfile import NamedTemporaryFile
 PROFILE_DIR = Path(__file__).resolve().parent / "data" / "profiles"
 PROFILE_ID = re.compile(r"[0-9]+g-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{2,}")
 FIELDS = ("time_s", "inlet_c", "fan_percent")
+TEMPERATURE_STEP = 0.5
 RANGES = {
     "dose_g": (1, 999),
     "time_s": (0, 3599),
@@ -32,6 +33,8 @@ def validate_profile(name, dose_g, points):
             low, high = RANGES[field]
             if not low <= point[field] <= high:
                 raise ValueError("A point is outside the editor's input range.")
+        if point["inlet_c"] % TEMPERATURE_STEP:
+            raise ValueError("Use 0.5 °C increments for inlet temperature.")
         if point["time_s"] <= previous_time:
             raise ValueError("Point times must increase in order.")
         previous_time = point["time_s"]

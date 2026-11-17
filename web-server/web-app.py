@@ -7,7 +7,7 @@ from flask import Flask, abort, jsonify, redirect, render_template, request, sen
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from roast_profiles import FIELDS, RANGES, list_profiles, read_profile, update_profile
+from roast_profiles import FIELDS, RANGES, TEMPERATURE_STEP, list_profiles, read_profile, update_profile
 
 app = Flask(__name__)
 DATA_DIR = ROOT / "data"
@@ -59,9 +59,13 @@ def edit_profile(profile_id):
         }
         try:
             dose = int(profile["dose_g"])
-            points = [{field: int(point[field]) for field in FIELDS} for point in profile["points"]]
+            points = [
+                {"time_s": int(point["time_s"]), "inlet_c": float(point["inlet_c"]),
+                 "fan_percent": int(point["fan_percent"])}
+                for point in profile["points"]
+            ]
         except ValueError:
-            error, status = "Enter whole numbers for dose and point values.", 400
+            error, status = "Use whole numbers for dose, time and fan. Enter a number for temperature.", 400
         else:
             try:
                 update_profile(profile_id, profile["name"], dose, points)
@@ -74,7 +78,7 @@ def edit_profile(profile_id):
                 return redirect(url_for("edit_profile", profile_id=profile_id, saved=1), code=303)
 
     return render_template(
-        "profile.html", profile=profile, limits=RANGES, error=error,
+        "profile.html", profile=profile, limits=RANGES, temperature_step=TEMPERATURE_STEP, error=error,
         saved=request.method == "GET" and request.args.get("saved") == "1",
     ), status
 

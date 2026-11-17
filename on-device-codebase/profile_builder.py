@@ -1,9 +1,9 @@
-from roast_profiles import RANGES, create_profile
+from roast_profiles import RANGES, TEMPERATURE_STEP, create_profile
 
 
 POINT_FIELDS = (
     ("time_s", 15),
-    ("inlet_c", 5),
+    ("inlet_c", TEMPERATURE_STEP),
     ("fan_percent", 5),
 )
 
@@ -28,19 +28,23 @@ class ProfileBuilder:
         self.edit_start = None
         self.notice = None
         self.saved_name = None
+        self.preview = False
 
     def rows(self):
         if self.point is None:
             points = [
                 (f"{index + 1:02}  {format_time(point['time_s'])}",
-                 f"{point['inlet_c']} °C  ·  {point['fan_percent']}%")
+                 f"{point['inlet_c']:.1f} °C  ·  {point['fan_percent']}%")
                 for index, point in enumerate(self.points)
             ]
-            return [("Dose", f"{self.dose_g} g"), *points, ("Add point", ""), ("Save profile", "")]
+            return [
+                ("Dose", f"{self.dose_g} g"), *points,
+                ("Add point", ""), ("Preview curve", ""), ("Save profile", ""),
+            ]
 
         rows = [
             ("Time", format_time(self.point["time_s"])),
-            ("Target inlet", f"{self.point['inlet_c']} °C"),
+            ("Target inlet", f"{self.point['inlet_c']:.1f} °C"),
             ("Fan output", f"{self.point['fan_percent']}%"),
             ("Done", ""),
         ]
@@ -52,6 +56,10 @@ class ProfileBuilder:
         """Apply one knob action. Return False when the user leaves the builder."""
         if self.saved_name:
             return action not in ("select", "back")
+        if self.preview:
+            if action in ("select", "back"):
+                self.preview = False
+            return True
 
         self.notice = None
         direction = {"next": 1, "previous": -1}.get(action, 0)
@@ -60,7 +68,7 @@ class ProfileBuilder:
         elif self.edit_start is not None:
             if direction:
                 low, high = RANGES["dose_g"]
-                self.dose_g = max(low, min(high, self.dose_g + direction * 5))
+                self.dose_g = max(low, min(high, self.dose_g + direction))
             else:
                 if action == "back":
                     self.dose_g = self.edit_start
@@ -77,6 +85,8 @@ class ProfileBuilder:
             self.field = 0
         elif self.selected == len(self.points) + 1:
             self._add_point()
+        elif self.selected == len(self.points) + 2:
+            self.preview = True
         else:
             try:
                 self.saved_name = create_profile(self.dose_g, self.points)

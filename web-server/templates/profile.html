@@ -35,7 +35,7 @@
                                    {% if loop.first %}readonly{% endif %} required>
                         </label>
                         <label>Inlet (°C)
-                            <input name="inlet_c" type="number" value="{{ point.inlet_c }}"
+                            <input name="inlet_c" type="number" value="{{ point.inlet_c }}" step="{{ temperature_step }}"
                                    min="{{ limits.inlet_c[0] }}" max="{{ limits.inlet_c[1] }}" required>
                         </label>
                         <label>Fan (%)

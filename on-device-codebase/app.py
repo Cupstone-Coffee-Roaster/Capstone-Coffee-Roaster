@@ -1,4 +1,5 @@
 # This script runs the main roaster menu, controls logic, and launching of apps.
+# This is also the script that runs on device boot.
 
 from pathlib import Path
 from queue import Queue
@@ -141,7 +142,6 @@ def draw_screen(page, selected, fonts, confirm_power=False):
                     (x + 45, 174), label, font=body,
                     fill="#fffdf9" if active else "#201a16", anchor="mm",
                 )
-            draw.text((120, 205), "K0  Back", font=body, fill="#695b50", anchor="mm")
     elif page in ("Show logo", "Goodbye"):
         frame.paste("white", (0, 0, WIDTH, HEIGHT))
         try:
