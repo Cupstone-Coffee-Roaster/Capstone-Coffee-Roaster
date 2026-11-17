@@ -4,9 +4,12 @@ from contextlib import contextmanager
 from os import getenv
 from pathlib import Path
 from queue import Empty, Queue
+import json
 import runpy
+import socket
 import subprocess
 import sys
+from textwrap import wrap
 from threading import Thread
 from time import monotonic, sleep
 
@@ -38,6 +41,7 @@ QR_PATH = Path(__file__).resolve().parent / "assets" / "cupstone-qr.png"
 # Add a second (name, chip select) pair here when the outlet probe is wired.
 THERMOCOUPLES = (("Thermocouple", board.D5),)
 SENSOR_INTERVAL = 1.0
+WIFI_STATUS_PATH = Path("/run/cupstone-wifi/status.json")
 
 
 @contextmanager
@@ -171,7 +175,26 @@ def draw_header(frame, draw, heading, selected):
     draw.line((210, 21, 210, 32), fill=ink, width=2)
 
 
-def draw_screen(page, selected, fonts, confirm_power=False, sensors_enabled=False):
+def read_wifi_status():
+    try:
+        status = json.loads(WIFI_STATUS_PATH.read_text())
+        return status if isinstance(status, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def request_wifi_setup():
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as control:
+            control.settimeout(1)
+            control.connect(str(WIFI_STATUS_PATH.parent / "control.sock"))
+            control.send(b"setup")
+    except OSError:
+        return {"mode": "error", "message": "Wi-Fi setup service unavailable"}
+    return {"mode": "checking"}
+
+
+def draw_screen(page, selected, fonts, confirm_power=False, sensors_enabled=False, wifi_status=None):
     frame = Image.new("RGB", (WIDTH, HEIGHT), "#fffdf9")
     draw = ImageDraw.Draw(frame)
     heading, body = fonts
@@ -213,6 +236,27 @@ def draw_screen(page, selected, fonts, confirm_power=False, sensors_enabled=Fals
                     (x + 45, 174), label, font=body,
                     fill="#fffdf9" if active else "#201a16", anchor="mm",
                 )
+    elif page == "Wi-Fi setup":
+        status = wifi_status or {}
+        mode = status.get("mode", "checking")
+        title = "Checking Wi-Fi" if mode == "checking" else "Wi-Fi required"
+        draw.text((14, 22), title, font=heading, fill="#201a16")
+        if mode in ("setup", "connecting"):
+            draw.text((14, 65), "Join this Wi-Fi on your phone",
+                      font=body, fill="#695b50")
+            draw.rounded_rectangle((12, 94, WIDTH - 13, 205), radius=12, fill="#eae1d6")
+            draw.text((24, 106), status.get("ssid", ""), font=body, fill="#201a16")
+            draw.text((24, 139), "Password", font=body, fill="#695b50")
+            draw.text((24, 164), status.get("password", ""), font=heading, fill="#201a16")
+            draw.text((14, 224), "Open " + status.get("url", "http://10.42.0.1"),
+                      font=body, fill="#201a16")
+            message = "Connecting to your Wi-Fi" if mode == "connecting" else status.get("message", "")
+            for index, line in enumerate(wrap(message, 27)[:2]):
+                draw.text((14, 260 + 21 * index), line, font=body, fill="#bc3f48")
+        else:
+            message = status.get("message", "Checking your Wi-Fi connection")
+            for index, line in enumerate(wrap(message, 26)):
+                draw.text((14, 80 + 23 * index), line, font=body, fill="#695b50")
     elif page == "Connect phone":
         draw.text((16, 22), "Connect your phone", font=heading, fill="#201a16")
         try:
@@ -282,6 +326,8 @@ def run_menu(sensors):
     confirm_power = False
     builder = None
     next_sample = 0.0
+    wifi_status = {}
+    next_wifi_check = 0.0
 
     # Open the encoder and buttons for the lifetime of the menu.
     with (
@@ -297,12 +343,28 @@ def run_menu(sensors):
         previous = update_display(display, draw_screen(page, selected, fonts))
         # GPIO callbacks queue events for the menu to handle.
         while True:
+            # Watch for the result only while the Wi-Fi setup screen is open.
+            if page == "Wi-Fi setup" and monotonic() >= next_wifi_check:
+                status = read_wifi_status()
+                next_wifi_check = monotonic() + 1.0
+                if status.get("mode") not in (None, "idle") and status != wifi_status:
+                    wifi_status = status
+                    if status.get("mode") == "connected":
+                        page = "Connect phone"
+                    previous = update_display(
+                        display, draw_screen(page, selected, fonts,
+                                             sensors_enabled=sensors.enabled,
+                                             wifi_status=wifi_status), previous,
+                    )
             if sensors.enabled and monotonic() >= next_sample:
                 sensors.poll()
                 next_sample = monotonic() + SENSOR_INTERVAL
             try:
                 # Wait for input until the next sensor reading is due.
                 timeout = max(0, next_sample - monotonic()) if sensors.enabled else None
+                if page == "Wi-Fi setup":
+                    wifi_timeout = max(0, next_wifi_check - monotonic())
+                    timeout = min(timeout, wifi_timeout) if timeout is not None else wifi_timeout
                 action = events.get(timeout=timeout)
             except Empty:
                 continue
@@ -312,7 +374,12 @@ def run_menu(sensors):
                         page = "Confirm shutdown"
                         confirm_power = False
                     elif selected == PAIRING_SELECTION:
-                        page = "Connect phone"
+                        wifi_status = read_wifi_status()
+                        if wifi_status.get("mode") not in ("setup", "starting", "connecting"):
+                            wifi_status = request_wifi_setup()
+                            # Let the service publish a fresh result before checking its file.
+                            next_wifi_check = monotonic() + 1.0
+                        page = "Wi-Fi setup"
                     elif selected == SENSOR_SELECTION:
                         # Toggle live readings without leaving the menu.
                         sensors.toggle()
@@ -360,7 +427,9 @@ def run_menu(sensors):
             if page == "Build a Profile":
                 frame = draw_profile_builder((WIDTH, HEIGHT), builder, fonts)
             else:
-                frame = draw_screen(page, selected, fonts, confirm_power, sensors.enabled)
+                frame = draw_screen(
+                    page, selected, fonts, confirm_power, sensors.enabled, wifi_status,
+                )
             previous = update_display(display, frame, previous)
 
 

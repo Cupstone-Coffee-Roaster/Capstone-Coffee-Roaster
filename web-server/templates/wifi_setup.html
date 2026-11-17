@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Wi-Fi setup | Cupstone</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <main class="shell dashboard">
+        <section class="panel" aria-labelledby="setup-title">
+            <h1 id="setup-title">{{ "Connecting to Wi-Fi" if connecting else "Connect Cupstone to Wi-Fi" }}</h1>
+            {% if connecting %}
+            <p>The setup network will disconnect while Cupstone joins your Wi-Fi.</p>
+            <p>Check the roaster’s screen. If the connection fails, rejoin {{ status.ssid }} and try again.</p>
+            <p>When connected, return your phone to its usual network and open
+                <a href="https://cupstone.themartin.us">cupstone.themartin.us</a>.</p>
+            {% else %}
+            <p>Enter the network name exactly as it appears in your Wi-Fi settings.</p>
+            {% if status.message %}<p role="status">{{ status.message }}</p>{% endif %}
+            {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+            <form method="post">
+                <input type="hidden" name="csrf" value="{{ session.csrf }}">
+                <p><label for="ssid">Network name</label></p>
+                <input id="ssid" name="ssid" autocomplete="off" autocapitalize="none"
+                       spellcheck="false" required value="{{ request.form.get('ssid', '') }}">
+                <p><label for="password">Wi-Fi password</label></p>
+                <input id="password" name="password" type="password" autocomplete="new-password">
+                <p>Leave the password empty for an open network. Supports personal WPA/WPA2 and WPA3 transition networks.</p>
+                <div class="pid-footer"><button type="submit">Connect</button></div>
+            </form>
+            {% endif %}
+        </section>
+    </main>
+</body>
+</html>
