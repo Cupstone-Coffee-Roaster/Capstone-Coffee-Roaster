@@ -101,12 +101,12 @@ def draw_header(frame, draw, heading, power_selected):
     draw.line((210, 21, 210, 32), fill=ink, width=2)
 
 
-def draw_screen(page, selected, fonts):
+def draw_screen(page, selected, fonts, confirm_power=False):
     frame = Image.new("RGB", (WIDTH, HEIGHT), "#fffdf9")
     draw = ImageDraw.Draw(frame)
     heading, body = fonts
 
-    if page == "Menu":
+    if page in ("Menu", "Confirm shutdown"):
         draw_header(frame, draw, heading, selected == POWER_SELECTION)
         for index, label in enumerate(MENU_ITEMS):
             top = 86 + 56 * index
@@ -119,6 +119,23 @@ def draw_screen(page, selected, fonts):
             draw.text(
                 (24, top + 11), label, font=body, fill="#fffdf9" if active else "#201a16"
             )
+        if page == "Confirm shutdown":
+            frame = Image.blend(frame, Image.new("RGB", frame.size, "#201a16"), 0.4)
+            draw = ImageDraw.Draw(frame)
+            draw.rounded_rectangle((14, 100, 225, 220), radius=12, fill="#fffdf9")
+            draw.text((120, 130), "Shut down?", font=heading, fill="#201a16", anchor="mm")
+            for x, label, active in (
+                (27, "Cancel", not confirm_power),
+                (123, "Shut down", confirm_power),
+            ):
+                draw.rounded_rectangle(
+                    (x, 155, x + 89, 192), radius=8, fill="#824527" if active else "#eae1d6"
+                )
+                draw.text(
+                    (x + 45, 174), label, font=body,
+                    fill="#fffdf9" if active else "#201a16", anchor="mm",
+                )
+            draw.text((120, 205), "K0  Back", font=body, fill="#695b50", anchor="mm")
     elif page in ("Show logo", "Goodbye"):
         frame.paste("white", (0, 0, WIDTH, HEIGHT))
         try:
@@ -140,7 +157,7 @@ def draw_screen(page, selected, fonts):
             top = 16 + 86 * index
             draw.rectangle((12, top, WIDTH - 13, top + 72), fill=color)
 
-    if page not in ("Menu", "Goodbye"):
+    if page not in ("Menu", "Confirm shutdown", "Goodbye"):
         ink = "#201a16" if page in ("Show logo", "Shutdown failed") else "white"
         draw.text((16, 289), "K0  Back", font=body, fill=ink)
     return frame
@@ -165,6 +182,7 @@ def main():
     fonts = load_fonts()
     page = "Menu"
     selected = 0
+    confirm_power = False
 
     with (
         DigitalInputDevice(17, pull_up=True) as a,
@@ -183,17 +201,8 @@ def main():
             if page == "Menu":
                 if action == "select":
                     if selected == POWER_SELECTION:
-                        previous = update_display(
-                            display, draw_screen("Goodbye", selected, fonts), previous
-                        )
-                        sleep(5)
-                        try:
-                            subprocess.run(["systemctl", "--no-ask-password", "poweroff"], check=True)
-                        except (OSError, subprocess.CalledProcessError) as error:
-                            print(f"Power off failed: {error}", flush=True)
-                            page = "Shutdown failed"
-                        else:
-                            return
+                        page = "Confirm shutdown"
+                        confirm_power = False
                     else:
                         page = MENU_ITEMS[selected]
                 elif action in ("next", "previous"):
@@ -201,11 +210,31 @@ def main():
                     selected = (selected + delta) % (len(MENU_ITEMS) + 1)
                 else:
                     continue
+            elif page == "Confirm shutdown":
+                if action in ("next", "previous"):
+                    confirm_power = not confirm_power
+                elif action == "back" or (action == "select" and not confirm_power):
+                    page = "Menu"
+                elif action == "select":
+                    previous = update_display(
+                        display, draw_screen("Goodbye", selected, fonts), previous
+                    )
+                    sleep(5)
+                    try:
+                        subprocess.run(["systemctl", "--no-ask-password", "poweroff"], check=True)
+                    except (OSError, subprocess.CalledProcessError) as error:
+                        print(f"Power off failed: {error}", flush=True)
+                        page = "Shutdown failed"
+                    else:
+                        return
+                else:
+                    continue
             elif action == "back":
                 page = "Menu"
             else:
                 continue
-            previous = update_display(display, draw_screen(page, selected, fonts), previous)
+            frame = draw_screen(page, selected, fonts, confirm_power)
+            previous = update_display(display, frame, previous)
 
 
 if __name__ == "__main__":
