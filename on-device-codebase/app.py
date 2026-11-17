@@ -38,6 +38,7 @@ SENSOR_SELECTION = MENU_ITEMS.index("Toggle Sensors")
 PAIRING_SELECTION = len(MENU_ITEMS)
 POWER_SELECTION = PAIRING_SELECTION + 1
 QR_PATH = Path(__file__).resolve().parent / "assets" / "cupstone-qr.png"
+WIFI_QR_PATH = QR_PATH.with_name("wifi-setup-qr.png")
 # Add a second (name, chip select) pair here when the outlet probe is wired.
 THERMOCOUPLES = (("Thermocouple", board.D5),)
 SENSOR_INTERVAL = 1.0
@@ -242,17 +243,24 @@ def draw_screen(page, selected, fonts, confirm_power=False, sensors_enabled=Fals
         title = "Checking Wi-Fi" if mode == "checking" else "Wi-Fi required"
         draw.text((14, 22), title, font=heading, fill="#201a16")
         if mode in ("setup", "connecting"):
-            draw.text((14, 65), "Join this Wi-Fi on your phone",
-                      font=body, fill="#695b50")
-            draw.rounded_rectangle((12, 94, WIDTH - 13, 205), radius=12, fill="#eae1d6")
-            draw.text((24, 106), status.get("ssid", ""), font=body, fill="#201a16")
-            draw.text((24, 139), "Password", font=body, fill="#695b50")
-            draw.text((24, 164), status.get("password", ""), font=heading, fill="#201a16")
-            draw.text((14, 224), "Open " + status.get("url", "http://10.42.0.1"),
+            draw.text((14, 54), "Join this Wi-Fi", font=body, fill="#695b50")
+            draw.rounded_rectangle((12, 76, WIDTH - 13, 126), radius=10, fill="#eae1d6")
+            draw.text((24, 82), status.get("ssid", ""), font=body, fill="#201a16")
+            draw.text((24, 104), "Password " + status.get("password", ""),
                       font=body, fill="#201a16")
+            try:
+                with Image.open(WIFI_QR_PATH) as source:
+                    qr = source.convert("RGB")
+                # Keep whole QR pixels and its white border for easy scanning.
+                frame.paste(qr, ((WIDTH - qr.width) // 2, 132))
+            except OSError as error:
+                print(f"Could not open Wi-Fi setup QR code: {error}", flush=True)
+                draw.text((14, 170), "Open the link below", font=body, fill="#695b50")
+            draw.text((WIDTH // 2, 261), status.get("url", "http://10.42.0.1"),
+                      font=body, fill="#201a16", anchor="mm")
             message = "Connecting to your Wi-Fi" if mode == "connecting" else status.get("message", "")
             for index, line in enumerate(wrap(message, 27)[:2]):
-                draw.text((14, 260 + 21 * index), line, font=body, fill="#bc3f48")
+                draw.text((14, 281 + 19 * index), line, font=body, fill="#bc3f48")
         else:
             message = status.get("message", "Checking your Wi-Fi connection")
             for index, line in enumerate(wrap(message, 26)):

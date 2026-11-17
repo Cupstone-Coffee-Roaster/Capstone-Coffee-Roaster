@@ -16,7 +16,7 @@
             <p>When connected, return your phone to its usual network and open
                 <a href="https://cupstone.themartin.us">cupstone.themartin.us</a>.</p>
             {% else %}
-            <p>Enter the network name exactly as it appears in your Wi-Fi settings.</p>
+            <p>Enter your Wi-Fi network name.</p>
             {% if status.message %}<p role="status">{{ status.message }}</p>{% endif %}
             {% if error %}<p role="alert">{{ error }}</p>{% endif %}
             <form method="post">
@@ -26,7 +26,7 @@
                        spellcheck="false" required value="{{ request.form.get('ssid', '') }}">
                 <p><label for="password">Wi-Fi password</label></p>
                 <input id="password" name="password" type="password" autocomplete="new-password">
-                <p>Leave the password empty for an open network. Supports personal WPA/WPA2 and WPA3 transition networks.</p>
+                <p>Leave the password empty for an open network.</p>
                 <div class="pid-footer"><button type="submit">Connect</button></div>
             </form>
             {% endif %}
