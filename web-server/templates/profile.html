@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Edit roast profile | Cupstone</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <main class="shell dashboard">
+        <section class="panel" aria-labelledby="profile-title">
+            <div class="panel-header">
+                <h2 id="profile-title">Edit roast profile</h2>
+                <a href="{{ url_for('index') }}#profiles">Back to profiles</a>
+            </div>
+            {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+            {% if saved %}<p role="status">Profile saved.</p>{% endif %}
+            <form method="post">
+                <div class="pid-fields">
+                    <label class="setpoint">Profile name
+                        <input name="name" value="{{ profile.name }}" maxlength="80" required>
+                    </label>
+                    <label>Dose (g)
+                        <input name="dose_g" type="number" value="{{ profile.dose_g }}"
+                               min="{{ limits.dose_g[0] }}" max="{{ limits.dose_g[1] }}" required>
+                    </label>
+                </div>
+                {% for point in profile.points %}
+                <fieldset>
+                    <legend>Point {{ loop.index }}</legend>
+                    <div class="pid-fields">
+                        <label>Time (s)
+                            <input name="time_s" type="number" value="{{ point.time_s }}"
+                                   min="{{ limits.time_s[0] }}" max="{{ limits.time_s[1] }}"
+                                   {% if loop.first %}readonly{% endif %} required>
+                        </label>
+                        <label>Inlet (°C)
+                            <input name="inlet_c" type="number" value="{{ point.inlet_c }}"
+                                   min="{{ limits.inlet_c[0] }}" max="{{ limits.inlet_c[1] }}" required>
+                        </label>
+                        <label>Fan (%)
+                            <input name="fan_percent" type="number" value="{{ point.fan_percent }}"
+                                   min="{{ limits.fan_percent[0] }}" max="{{ limits.fan_percent[1] }}" required>
+                        </label>
+                    </div>
+                </fieldset>
+                {% endfor %}
+                <div class="pid-footer"><button type="submit">Save changes</button></div>
+            </form>
+        </section>
+    </main>
+</body>
+</html>

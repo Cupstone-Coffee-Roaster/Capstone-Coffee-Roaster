@@ -16,6 +16,7 @@
             <nav aria-label="Dashboard sections">
                 <a href="#sensors">Sensors</a>
                 <a href="#controller">PID controller</a>
+                <a href="#profiles">Roast profiles</a>
                 <a href="#logs">Roast logs</a>
             </nav>
         </div>
@@ -90,6 +91,23 @@
                         </div>
                     </fieldset>
                 </form>
+            </section>
+
+            <section class="panel logs" id="profiles" aria-labelledby="profiles-title">
+                <div class="panel-header">
+                    <h2 id="profiles-title">Roast profiles</h2>
+                </div>
+                {% if profiles %}
+                <ul class="file-list">
+                    {% for profile_id, name, dose in profiles %}
+                    <li><span>{{ name }} · {{ dose }} g</span>
+                        <a class="button" href="{{ url_for('edit_profile', profile_id=profile_id) }}">Edit</a>
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <p>Save a profile from Build a Profile on the roaster.</p>
+                {% endif %}
             </section>
 
             <section class="panel logs" id="logs" aria-labelledby="logs-title">

@@ -1,11 +1,16 @@
 from io import BytesIO
 from os import fstat
 from pathlib import Path
+import sys
 
-from flask import Flask, abort, jsonify, render_template, send_file, url_for
+from flask import Flask, abort, jsonify, redirect, render_template, request, send_file, url_for
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from roast_profiles import FIELDS, RANGES, list_profiles, read_profile, update_profile
 
 app = Flask(__name__)
-DATA_DIR = Path(__file__).resolve().parents[1] / "data"
+DATA_DIR = ROOT / "data"
 
 
 @app.route("/")
@@ -27,7 +32,51 @@ def index():
         pid=pid,
         pid_action=pid_action,
         csv_files=csv_files,
+        profiles=list_profiles(),
     )
+
+
+@app.route("/profiles/<profile_id>", methods=["GET", "POST"])
+def edit_profile(profile_id):
+    try:
+        profile = read_profile(profile_id)
+    except FileNotFoundError:
+        abort(404)
+
+    error = None
+    status = 200
+    if request.method == "POST":
+        origin = request.headers.get("Origin")
+        if origin and origin != request.host_url.rstrip("/"):
+            abort(403)
+        fields = [request.form.getlist(field) for field in FIELDS]
+        if any(len(values) != len(profile["points"]) for values in fields):
+            abort(400)
+        profile = {
+            "name": request.form.get("name", ""),
+            "dose_g": request.form.get("dose_g", ""),
+            "points": [dict(zip(FIELDS, values)) for values in zip(*fields)],
+        }
+        try:
+            dose = int(profile["dose_g"])
+            points = [{field: int(point[field]) for field in FIELDS} for point in profile["points"]]
+        except ValueError:
+            error, status = "Enter whole numbers for dose and point values.", 400
+        else:
+            try:
+                update_profile(profile_id, profile["name"], dose, points)
+            except ValueError as exc:
+                error, status = str(exc), 400
+            except OSError:
+                app.logger.exception("Could not save profile %s", profile_id)
+                error, status = "Could not save the profile. Try again.", 500
+            else:
+                return redirect(url_for("edit_profile", profile_id=profile_id, saved=1), code=303)
+
+    return render_template(
+        "profile.html", profile=profile, limits=RANGES, error=error,
+        saved=request.method == "GET" and request.args.get("saved") == "1",
+    ), status
 
 
 @app.route("/api/sensors")

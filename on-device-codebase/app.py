@@ -3,6 +3,7 @@
 from pathlib import Path
 from queue import Queue
 import subprocess
+import sys
 from time import sleep
 
 import board
@@ -11,12 +12,17 @@ from adafruit_rgb_display.st7789 import ST7789
 from gpiozero import Button, DigitalInputDevice
 from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps
 
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from profile_builder import ProfileBuilder
+from screens import draw_profile_builder
+
 
 WIDTH, HEIGHT = 240, 320
 ROTATION = 180
 SPI_HZ = 40_000_000
 USE_BGR = False 
-STATIC_DIR = Path(__file__).resolve().parents[1] / "web-server" / "static"
+STATIC_DIR = ROOT / "web-server" / "static"
 LOGO_PATH = STATIC_DIR / "img" / "cupstone-logo.png"
 MENU_ITEMS = ("Select Roast Profile", "Build a Profile", "Begin Roasting", "View Data Logs")
 POWER_SELECTION = len(MENU_ITEMS)
@@ -159,7 +165,6 @@ def draw_screen(page, selected, fonts, confirm_power=False):
 
     if page not in ("Menu", "Confirm shutdown", "Goodbye"):
         ink = "#201a16" if page in ("Show logo", "Shutdown failed") else "white"
-        draw.text((16, 289), "K0  Back", font=body, fill=ink)
     return frame
 
 def update_display(display, frame, previous=None):
@@ -183,6 +188,7 @@ def main():
     page = "Menu"
     selected = 0
     confirm_power = False
+    builder = None
 
     with (
         DigitalInputDevice(17, pull_up=True) as a,
@@ -205,6 +211,8 @@ def main():
                         confirm_power = False
                     else:
                         page = MENU_ITEMS[selected]
+                        if page == "Build a Profile" and builder is None:
+                            builder = ProfileBuilder()
                 elif action in ("next", "previous"):
                     delta = 1 if action == "next" else -1
                     selected = (selected + delta) % (len(MENU_ITEMS) + 1)
@@ -229,11 +237,19 @@ def main():
                         return
                 else:
                     continue
+            elif page == "Build a Profile":
+                if not builder.handle(action):
+                    if builder.saved_name:
+                        builder = None
+                    page = "Menu"
             elif action == "back":
                 page = "Menu"
             else:
                 continue
-            frame = draw_screen(page, selected, fonts, confirm_power)
+            if page == "Build a Profile":
+                frame = draw_profile_builder((WIDTH, HEIGHT), builder, fonts)
+            else:
+                frame = draw_screen(page, selected, fonts, confirm_power)
             previous = update_display(display, frame, previous)
 
 
