@@ -1,4 +1,4 @@
-"""Read MAX31855 probes without selecting the TFT on SPI0 CE0."""
+# Read MAX31855 probes on the shared SPI bus.
 
 from contextlib import ExitStack
 
@@ -6,6 +6,7 @@ from digitalio import DigitalInOut
 
 
 def read_temperature(spi, chip_select):
+    # Select one probe and release it even if the read fails.
     chip_select.value = False
     try:
         data = spi.readbytes(4)
@@ -20,6 +21,7 @@ def read_temperature(spi, chip_select):
         if word & 1:
             raise RuntimeError("Thermocouple is disconnected")
         raise RuntimeError("Thermocouple fault")
+    # The signed temperature is reported in quarter degrees Celsius.
     quarter_degrees = int.from_bytes(bytes(data[:2]), "big", signed=True) >> 2
     return quarter_degrees / 4
 
@@ -38,6 +40,7 @@ class LiveThermocouples:
         for name, pin in self.probes:
             try:
                 cs = self.stack.enter_context(DigitalInOut(pin))
+                # Keep each probe deselected until it is read.
                 cs.switch_to_output(value=True)
             except (OSError, RuntimeError, ValueError) as error:
                 self.pin_errors[name] = str(error) or type(error).__name__
@@ -58,6 +61,7 @@ class LiveThermocouples:
 
     def toggle(self):
         self.enabled = not self.enabled
+        # Clear old readings when switching modes.
         self.sample = {
             "enabled": self.enabled,
             "thermocouples": [{"name": name} for name, _ in self.probes],
@@ -84,6 +88,7 @@ class LiveThermocouples:
                 spi_error = f"Cannot open /dev/spidev0.1: {error}"
                 self.close_spi()
 
+        # Report each probe separately so one fault does not hide other readings.
         readings = []
         for name, _ in self.probes:
             reading = {"name": name}
@@ -99,6 +104,7 @@ class LiveThermocouples:
                 reading["error"] = error
             readings.append(reading)
 
-        # Replace the snapshot atomically for readers in the web-server thread.
+        # Keep the first reading at the top level for the dashboard.
         primary = {key: value for key, value in readings[0].items() if key != "name"} if readings else {}
+        # Publish the complete sample for the dashboard thread.
         self.sample = {"enabled": True, "thermocouples": readings, **primary}

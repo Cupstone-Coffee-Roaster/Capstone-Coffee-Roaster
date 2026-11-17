@@ -1,4 +1,4 @@
-"""Profile data shared by the TFT builder and the web editor."""
+# Profile data shared by the on-device builder and the web editor.
 
 import json
 from datetime import date

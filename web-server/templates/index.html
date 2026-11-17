@@ -4,6 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Roaster Dashboard | Cupstone</title>
+    {% include "app-head.html" %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
 <body>
@@ -18,6 +19,7 @@
                 <a href="#controller">PID controller</a>
                 <a href="#profiles">Roast profiles</a>
                 <a href="#logs">Roast logs</a>
+                <a href="#install">Install app</a>
             </nav>
         </div>
     </header>
@@ -129,9 +131,57 @@
                 </div>
                 {% endif %}
             </section>
+            <section class="panel install-panel" id="install" aria-labelledby="install-title">
+                <div class="panel-header">
+                    <div>
+                        <h2 id="install-title">Install Cupstone</h2>
+                        <p>Open the dashboard from your home screen or app launcher.</p>
+                    </div>
+                    <button id="install-app" type="button" hidden>Install app</button>
+                </div>
+                <dl class="install-steps">
+                    <div>
+                        <dt>Safari on iPhone</dt>
+                        <dd>Tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>. Turn on <strong>Open as Web App</strong> if shown, then tap <strong>Add</strong>.</dd>
+                    </div>
+                    <div>
+                        <dt>Chrome on Android</dt>
+                        <dd>Open the browser menu and choose <strong>Add to Home Screen</strong> or <strong>Install and create shortcut</strong>. Choose <strong>Install</strong> if offered, or <strong>Create shortcut</strong>.</dd>
+                    </div>
+                    <div>
+                        <dt>Chrome or Edge on a computer</dt>
+                        <dd>In Chrome, open <strong>Cast, save, and share</strong>, then <strong>Install page as app</strong>. In Edge, open <strong>More tools → Apps</strong>, then <strong>Install this site as an app</strong>.</dd>
+                    </div>
+                </dl>
+                <p>Chrome may offer a shortcut on local HTTP. The automatic install prompt requires trusted HTTPS.</p>
+                <p>Keep your device connected to the roaster’s network for live temperatures and profile edits.</p>
+            </section>
         </div>
     </main>
     <script>
+        const installButton = document.getElementById("install-app");
+        let installPrompt;
+
+        window.addEventListener("beforeinstallprompt", event => {
+            event.preventDefault();
+            installPrompt = event;
+            installButton.hidden = false;
+        });
+
+        installButton.addEventListener("click", async () => {
+            const prompt = installPrompt;
+            installPrompt = null;
+            installButton.hidden = true;
+            if (prompt) {
+                await prompt.prompt();
+            }
+        });
+
+        window.addEventListener("appinstalled", () => {
+            installPrompt = null;
+            installButton.hidden = true;
+        });
+
         const toggle = document.getElementById("temperature-toggle");
         const sensorPanel = document.getElementById("sensors");
         const status = sensorPanel.querySelector(".status");

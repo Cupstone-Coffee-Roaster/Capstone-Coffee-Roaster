@@ -312,7 +312,21 @@ button, .button {
 button:enabled:hover, .button:hover { background: var(--coffee-dark); }
 button:disabled { background: #ece3d9; color: #685a4f; cursor: default; }
 
-.logs { grid-column: 1 / -1; }
+.logs, .install-panel { grid-column: 1 / -1; }
+
+#install-app[hidden] { display: none; }
+
+.install-steps {
+    display: grid;
+    gap: 12px;
+    margin: 0 0 14px;
+}
+
+.install-steps dd {
+    margin-top: 3px;
+    font-size: .9rem;
+    line-height: 1.45;
+}
 
 .logs-empty, .file-list li {
     display: flex;

@@ -1,4 +1,4 @@
-# This script redraws the current roast status overlay during the roast process. Unknown if we will need this yet.
+# Draw the profile builder and its preview on the TFT.
 from math import floor
 
 from PIL import Image, ImageDraw
@@ -15,6 +15,7 @@ def draw_profile_preview(frame, draw, builder, fonts):
     temperatures = [point["inlet_c"] for point in builder.points]
     low = max(0, min(temperatures) - 3)
     high = min(400, max(temperatures) + 3)
+    # Choose four evenly spaced temperature intervals that fit the curve.
     for step in (5, 10, 15, 20, 25, 30, 40, 50, 75, 100):
         minimum = max(0, min(step * floor(low / step), 400 - 4 * step))
         if minimum + 4 * step >= high:
@@ -30,6 +31,7 @@ def draw_profile_preview(frame, draw, builder, fonts):
     draw.line((154, 89, 158, 89), fill=fan, width=2)
     draw.text((166, 89), "Fan %", font=body, fill=fan, anchor="lm")
 
+    # Show temperature on the left and fan percentage on the right.
     for tick in range(5):
         y = round(bottom - tick * (bottom - top) / 4)
         draw.line((left, y, right, y), fill=border if tick == 0 else grid)
@@ -58,6 +60,7 @@ def draw_profile_preview(frame, draw, builder, fonts):
             for point in builder.points
         ]
 
+    # Connect the inlet targets and mark each profile point.
     inlet = coordinates("inlet_c", minimum, 4 * step)
     plot.polygon(
         [(inlet[0][0], bottom * scale), *inlet, (inlet[-1][0], bottom * scale)],
@@ -69,6 +72,7 @@ def draw_profile_preview(frame, draw, builder, fonts):
         plot.ellipse((x - radius, y - radius, x + radius, y + radius),
                      fill=coffee, outline="white", width=scale)
 
+    # Hold each fan setting until the next point.
     fan_points = coordinates("fan_percent", 0, 100)
     for (x0, y0), (x1, y1) in zip(fan_points, fan_points[1:]):
         for x in range(x0, x1, 9 * scale):
@@ -87,6 +91,7 @@ def draw_profile_builder(size, builder, fonts):
     width, height = size
     ink, muted = "#201a16", "#695b50"
 
+    # Show the save confirmation or preview in place of the editor.
     if builder.saved_name:
         draw.text((14, 21), "Profile saved", font=heading, fill=ink)
         draw.text((14, 65), builder.saved_name, font=body, fill=ink)
@@ -102,6 +107,7 @@ def draw_profile_builder(size, builder, fonts):
     rows = builder.rows()
     selected = builder.field if editing_point else builder.selected
     editing_value = builder.edit_start is not None
+    # Keep the selected row visible in the seven-row window.
     first = max(0, selected - 6)
     for index, (label, value) in enumerate(rows[first:first + 7], first):
         top = 53 + 34 * (index - first)

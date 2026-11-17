@@ -1,7 +1,7 @@
-# This script runs the main roaster menu, controls logic, and launching of apps.
-# This is also the script that runs on device boot.
+# Start the on-device menu and web dashboard.
 
 from contextlib import contextmanager
+from os import getenv
 from pathlib import Path
 from queue import Empty, Queue
 import runpy
@@ -16,6 +16,7 @@ from adafruit_rgb_display.st7789 import ST7789
 from gpiozero import Button, DigitalInputDevice
 from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps
 
+# Make the shared profile module available when this file runs directly.
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from profile_builder import ProfileBuilder
@@ -40,10 +41,18 @@ SENSOR_INTERVAL = 1.0
 @contextmanager
 def run_web_dashboard(sensors):
     try:
+        # Load the web app and give it access to the latest sensor readings.
         from werkzeug.serving import make_server
         web = runpy.run_path(str(ROOT / "web-server" / "web-app.py"))["app"]
         web.config["CUPSTONE_SENSOR_SOURCE"] = lambda: sensors.sample
-        server = make_server("0.0.0.0", 5000, web, threaded=True)
+        bind_address = "0.0.0.0"
+        if getenv("CUPSTONE_HTTPS_PROXY") == "1":
+            from werkzeug.middleware.proxy_fix import ProxyFix
+
+            # Only accept the proxy's HTTPS scheme when the backend is local.
+            web.wsgi_app = ProxyFix(web.wsgi_app, x_proto=1)
+            bind_address = "127.0.0.1"
+        server = make_server(bind_address, 5000, web, threaded=True)
     except ImportError as error:
         print(f"Web dashboard unavailable: {error}. Install Flask in the app's Python environment.", flush=True)
         yield
@@ -53,11 +62,13 @@ def run_web_dashboard(sensors):
         yield
         return
 
+    # Serve web requests alongside the display menu.
     thread = Thread(target=server.serve_forever, name="Cupstone web dashboard", daemon=True)
     thread.start()
     try:
         yield
     finally:
+        # Stop the dashboard when the menu exits.
         server.shutdown()
         thread.join()
         server.server_close()
@@ -66,14 +77,14 @@ def run_web_dashboard(sensors):
 def make_display():
     display = ST7789(
         board.SPI(),
-        cs=None,  # Linux drives CE0 (physical pin 24).
+        cs=None,  # Linux drives CE0
         dc=digitalio.DigitalInOut(board.D25),
         rst=digitalio.DigitalInOut(board.D24),
         width=WIDTH,
         height=HEIGHT,
         baudrate=SPI_HZ,
     )
-    display.write(0x20)  # Disable display inversion for this panel.
+    display.write(0x20)  # Disable display inversion for this panel
     if USE_BGR:
         display.write(0x36, b"\xC8")
     return display
@@ -89,9 +100,10 @@ def watch_encoder(a, b, events):
         prior = previous
         previous = current
 
-        # At a detent, both channels agree. The preceding state gives direction.
+        # Both matching states are detents. Ignore repeated readings.
         if current[0] != current[1] or current == last_detent:
             return
+        # The channel that changed on the last edge tells us the direction.
         if last_detent is not None and prior[0] != prior[1]:
             events.put("next" if prior[0] == current[0] else "previous")
         last_detent = current
@@ -117,13 +129,14 @@ def load_fonts():
             print(f"Loaded {font.getname()} from {font.path}", flush=True)
         return heading, body
     except OSError as error:
+        # Use the default font if the bundled fonts fail to load.
         print(f"Font load failed in {fonts_dir}: {error}", flush=True)
         font = ImageFont.load_default()
         return font, font
 
 
 def draw_header(frame, draw, heading, power_selected):
-    # Match the web header's rotated bean, dark rim, and curved seam.
+    # Draw the bean at a larger size for smoother edges.
     bean = Image.new("RGBA", (128, 128))
     icon = ImageDraw.Draw(bean)
     icon.ellipse((27, 14, 100, 113), fill="#824527")
@@ -137,6 +150,7 @@ def draw_header(frame, draw, heading, power_selected):
     draw.rounded_rectangle(
         (192, 14, 228, 50), radius=9, fill="#824527" if power_selected else "#eae1d6"
     )
+    # Keep the power icon legible against either button color.
     ink = "#fffdf9" if power_selected else "#201a16"
     draw.arc((202, 24, 218, 41), 305, 595, fill=ink, width=2)
     draw.line((210, 21, 210, 32), fill=ink, width=2)
@@ -160,6 +174,7 @@ def draw_screen(page, selected, fonts, confirm_power=False, sensors_enabled=Fals
             draw.text(
                 (24, top + 11), label, font=body, fill="#fffdf9" if active else "#201a16"
             )
+            # Show whether live sensor readings are enabled.
             if index == SENSOR_SELECTION:
                 draw.ellipse(
                     (202, top + 14, 218, top + 30),
@@ -167,6 +182,7 @@ def draw_screen(page, selected, fonts, confirm_power=False, sensors_enabled=Fals
                     outline="#fffdf9",
                 )
         if page == "Confirm shutdown":
+            # Dim the menu behind the shutdown dialog.
             frame = Image.blend(frame, Image.new("RGB", frame.size, "#201a16"), 0.4)
             draw = ImageDraw.Draw(frame)
             draw.rounded_rectangle((14, 100, 225, 220), radius=12, fill="#fffdf9")
@@ -199,6 +215,7 @@ def draw_screen(page, selected, fonts, confirm_power=False, sensors_enabled=Fals
         draw.text((16, 32), "Shutdown failed", font=heading, fill="#201a16")
         draw.text((16, 76), "Check the terminal.", font=body, fill="#695b50")
     else:
+        # Use the panel test pattern for pages without a screen yet.
         for index, color in enumerate(("red", "green", "blue")):
             top = 16 + 86 * index
             draw.rectangle((12, top, WIDTH - 13, top + 72), fill=color)
@@ -213,6 +230,7 @@ def update_display(display, frame, previous=None):
     if previous is None:
         display.image(frame)
     else:
+        # Send only the part of the frame that changed over SPI.
         bounds = ImageChops.difference(previous, frame).getbbox()
         if bounds is not None:
             left, top, _, _ = bounds
@@ -236,6 +254,7 @@ def run_menu(sensors):
     builder = None
     next_sample = 0.0
 
+    # Open the encoder and buttons for the lifetime of the menu.
     with (
         DigitalInputDevice(17, pull_up=True) as a,
         DigitalInputDevice(27, pull_up=True) as b,
@@ -247,12 +266,13 @@ def run_menu(sensors):
         back.when_released = lambda: events.put("back")
 
         previous = update_display(display, draw_screen(page, selected, fonts))
-        # Callbacks queue input while this thread owns the UI and display.
+        # GPIO callbacks queue events for the menu to handle.
         while True:
             if sensors.enabled and monotonic() >= next_sample:
                 sensors.poll()
                 next_sample = monotonic() + SENSOR_INTERVAL
             try:
+                # Wait for input until the next sensor reading is due.
                 timeout = max(0, next_sample - monotonic()) if sensors.enabled else None
                 action = events.get(timeout=timeout)
             except Empty:
@@ -263,6 +283,7 @@ def run_menu(sensors):
                         page = "Confirm shutdown"
                         confirm_power = False
                     elif selected == SENSOR_SELECTION:
+                        # Toggle live readings without leaving the menu.
                         sensors.toggle()
                         next_sample = 0.0
                     else:
@@ -270,6 +291,7 @@ def run_menu(sensors):
                         if page == "Build a Profile" and builder is None:
                             builder = ProfileBuilder()
                 elif action in ("next", "previous"):
+                    # Include the power icon when wrapping the selection.
                     delta = 1 if action == "next" else -1
                     selected = (selected + delta) % (len(MENU_ITEMS) + 1)
                 else:
@@ -283,6 +305,7 @@ def run_menu(sensors):
                     previous = update_display(
                         display, draw_screen("Goodbye", selected, fonts), previous
                     )
+                    # Leave the goodbye screen visible before requesting shutdown.
                     sleep(5)
                     try:
                         subprocess.run(["systemctl", "--no-ask-password", "poweroff"], check=True)
@@ -295,6 +318,7 @@ def run_menu(sensors):
                     continue
             elif page == "Build a Profile":
                 if not builder.handle(action):
+                    # Keep unsaved edits available when the user comes back.
                     if builder.saved_name:
                         builder = None
                     page = "Menu"
