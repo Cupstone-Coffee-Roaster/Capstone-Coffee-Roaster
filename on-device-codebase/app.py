@@ -32,7 +32,9 @@ STATIC_DIR = ROOT / "web-server" / "static"
 LOGO_PATH = STATIC_DIR / "img" / "cupstone-logo.png"
 MENU_ITEMS = ("Select Roast Profile", "Build a Profile", "Begin Roasting", "Toggle Sensors")
 SENSOR_SELECTION = MENU_ITEMS.index("Toggle Sensors")
-POWER_SELECTION = len(MENU_ITEMS)
+PAIRING_SELECTION = len(MENU_ITEMS)
+POWER_SELECTION = PAIRING_SELECTION + 1
+QR_PATH = Path(__file__).resolve().parent / "assets" / "cupstone-qr.png"
 # Add a second (name, chip select) pair here when the outlet probe is wired.
 THERMOCOUPLES = (("Thermocouple", board.D5),)
 SENSOR_INTERVAL = 1.0
@@ -135,7 +137,7 @@ def load_fonts():
         return font, font
 
 
-def draw_header(frame, draw, heading, power_selected):
+def draw_header(frame, draw, heading, selected):
     # Draw the bean at a larger size for smoother edges.
     bean = Image.new("RGBA", (128, 128))
     icon = ImageDraw.Draw(bean)
@@ -147,6 +149,19 @@ def draw_header(frame, draw, heading, power_selected):
     frame.paste(bean, (12, 17), bean)
     draw.text((50, 22), "Cupstone", font=heading, fill="#201a16")
 
+    # Use a small QR icon for the phone connection screen.
+    pairing_selected = selected == PAIRING_SELECTION
+    draw.rounded_rectangle(
+        (154, 14, 186, 50), radius=9,
+        fill="#824527" if pairing_selected else "#eae1d6",
+    )
+    ink = "#fffdf9" if pairing_selected else "#201a16"
+    for x, y in ((160, 22), (172, 22), (160, 34)):
+        draw.rectangle((x, y, x + 7, y + 7), outline=ink, width=2)
+    draw.rectangle((172, 34, 175, 37), fill=ink)
+    draw.rectangle((177, 39, 180, 42), fill=ink)
+
+    power_selected = selected == POWER_SELECTION
     draw.rounded_rectangle(
         (192, 14, 228, 50), radius=9, fill="#824527" if power_selected else "#eae1d6"
     )
@@ -162,7 +177,7 @@ def draw_screen(page, selected, fonts, confirm_power=False, sensors_enabled=Fals
     heading, body = fonts
 
     if page in ("Menu", "Confirm shutdown"):
-        draw_header(frame, draw, heading, selected == POWER_SELECTION)
+        draw_header(frame, draw, heading, selected)
         for index, label in enumerate(MENU_ITEMS):
             top = 86 + 56 * index
             active = index == selected
@@ -198,6 +213,20 @@ def draw_screen(page, selected, fonts, confirm_power=False, sensors_enabled=Fals
                     (x + 45, 174), label, font=body,
                     fill="#fffdf9" if active else "#201a16", anchor="mm",
                 )
+    elif page == "Connect phone":
+        draw.text((16, 22), "Connect your phone", font=heading, fill="#201a16")
+        try:
+            with Image.open(QR_PATH) as source:
+                qr = source.convert("RGB")
+            # Keep the QR pixels and white border sharp for phone cameras.
+            frame.paste(qr, ((WIDTH - qr.width) // 2, 66))
+        except OSError as error:
+            print(f"Could not open QR code: {error}", flush=True)
+            draw.text((16, 110), "Open the link below", font=body, fill="#695b50")
+        draw.text(
+            (WIDTH // 2, 278), "cupstone.themartin.us",
+            font=body, fill="#201a16", anchor="mm",
+        )
     elif page in ("Show logo", "Goodbye"):
         frame.paste("white", (0, 0, WIDTH, HEIGHT))
         try:
@@ -282,6 +311,8 @@ def run_menu(sensors):
                     if selected == POWER_SELECTION:
                         page = "Confirm shutdown"
                         confirm_power = False
+                    elif selected == PAIRING_SELECTION:
+                        page = "Connect phone"
                     elif selected == SENSOR_SELECTION:
                         # Toggle live readings without leaving the menu.
                         sensors.toggle()
@@ -291,9 +322,9 @@ def run_menu(sensors):
                         if page == "Build a Profile" and builder is None:
                             builder = ProfileBuilder()
                 elif action in ("next", "previous"):
-                    # Include the power icon when wrapping the selection.
+                    # Include both header buttons when wrapping the selection.
                     delta = 1 if action == "next" else -1
-                    selected = (selected + delta) % (len(MENU_ITEMS) + 1)
+                    selected = (selected + delta) % (len(MENU_ITEMS) + 2)
                 else:
                     continue
             elif page == "Confirm shutdown":
