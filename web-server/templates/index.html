@@ -41,24 +41,23 @@
                     <div>
                         <h2 id="sensors-title">Sensor readings</h2>
                     </div>
-                    {% if 'temperature_c' in sensor_sample %}
-                    <span class="status status-ready">Reading available</span>
-                    {% else %}
-                    <span class="status status-waiting">{{ "Sensor unavailable" if sensor_sample.error else "Awaiting data" }}</span>
-                    {% endif %}
+                    <span class="status status-waiting">{{ "Sensors off" if sensor_sample.enabled is sameas false else "Awaiting data" }}</span>
+                    <button class="unit-toggle" type="button" id="temperature-toggle"
+                            aria-label="Toggle Temperature Unit">°C/°F</button>
                 </div>
                 <dl class="readings">
+                    {% for probe in sensor_sample.get("thermocouples", [dict(sensor_sample, name="Thermocouple")]) %}
                     <div class="temperature">
-                        <dt>Thermocouple</dt>
+                        <dt>{{ probe.name }}</dt>
                         <dd>
-                            <span class="temperature-value" id="temperature-value">
-                                {{ '%.1f'|format(sensor_sample.temperature_c) if 'temperature_c' in sensor_sample else '—' }}
+                            <span class="temperature-value">
+                                {{ '%.1f'|format(probe.temperature_c) if 'temperature_c' in probe else '—' }}
                             </span>
-                            <span id="temperature-unit">°C</span>
-                            <button class="unit-toggle" type="button" id="temperature-toggle"
-                                    aria-label="Toggle Temperature Unit">°C/°F</button>
+                            <span class="temperature-unit">°C</span>
                         </dd>
+                        <dd><span class="sensor-error"{% if not probe.error %} hidden{% endif %}>{{ probe.error or "" }}</span></dd>
                     </div>
+                    {% endfor %}
                 </dl>
             </section>
 
@@ -133,20 +132,27 @@
         </div>
     </main>
     <script>
-        const temperature = document.getElementById("temperature-value");
-        const unit = document.getElementById("temperature-unit");
         const toggle = document.getElementById("temperature-toggle");
         const sensorPanel = document.getElementById("sensors");
         const status = sensorPanel.querySelector(".status");
+        const cards = sensorPanel.querySelectorAll(".temperature");
         const sensorUrl = sensorPanel.dataset.sensorUrl;
-        const refreshInterval = 200;
+        const refreshInterval = 1000;
         let sample = JSON.parse(sensorPanel.dataset.sensorSample);
         let showFahrenheit = false;
 
         function renderTemperature() {
-            const value = showFahrenheit ? sample.temperature_f : sample.temperature_c;
-            temperature.textContent = Number.isFinite(value) ? value.toFixed(1) : "—";
-            unit.textContent = showFahrenheit ? "°F" : "°C";
+            const probes = sample.thermocouples ?? [sample];
+            cards.forEach((card, index) => {
+                const probe = probes[index] ?? {};
+                const value = showFahrenheit ? probe.temperature_f : probe.temperature_c;
+                card.querySelector(".temperature-value").textContent =
+                    Number.isFinite(value) ? value.toFixed(1) : "—";
+                card.querySelector(".temperature-unit").textContent = showFahrenheit ? "°F" : "°C";
+                const error = card.querySelector(".sensor-error");
+                error.textContent = probe.error ?? "";
+                error.hidden = !probe.error;
+            });
         }
 
         toggle.addEventListener("click", () => {
@@ -170,12 +176,18 @@
 
                 sample = await response.json();
                 renderTemperature();
-                if (sample.error) {
+                const probes = sample.thermocouples ?? [sample];
+                if (sample.enabled === false) {
+                    message = "Sensors off";
+                } else if (probes.some(probe => probe.error)) {
                     message = "Sensor unavailable";
                 } else {
-                    message = Number.isFinite(sample.temperature_c) ? "Reading available" : "Awaiting data";
+                    message = probes.some(probe => Number.isFinite(probe.temperature_c))
+                        ? "Reading available" : "Awaiting data";
                 }
             } catch {
+                sample = {};
+                renderTemperature();
                 message = "Update unavailable";
             } finally {
                 clearTimeout(timeout);

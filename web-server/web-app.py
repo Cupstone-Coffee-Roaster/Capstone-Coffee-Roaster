@@ -13,6 +13,11 @@ app = Flask(__name__)
 DATA_DIR = ROOT / "data"
 
 
+def current_sensor_sample():
+    source = app.config.get("CUPSTONE_SENSOR_SOURCE")
+    return source() if source else app.config.get("CUPSTONE_SENSOR_SAMPLE", {})
+
+
 @app.route("/")
 def index():
     # Supply current settings using PIDCon's refpt, kp, ki, and kd fields.
@@ -28,7 +33,7 @@ def index():
 
     return render_template(
         "index.html",
-        sensor_sample=app.config.get("CUPSTONE_SENSOR_SAMPLE", {}),
+        sensor_sample=current_sensor_sample(),
         pid=pid,
         pid_action=pid_action,
         csv_files=csv_files,
@@ -85,7 +90,7 @@ def edit_profile(profile_id):
 
 @app.route("/api/sensors")
 def sensor_readings():
-    return jsonify(app.config.get("CUPSTONE_SENSOR_SAMPLE", {}))
+    return jsonify(current_sensor_sample())
 
 
 @app.route("/data/<filename>")

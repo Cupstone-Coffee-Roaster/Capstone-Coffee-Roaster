@@ -1,11 +1,14 @@
 # This script runs the main roaster menu, controls logic, and launching of apps.
 # This is also the script that runs on device boot.
 
+from contextlib import contextmanager
 from pathlib import Path
-from queue import Queue
+from queue import Empty, Queue
+import runpy
 import subprocess
 import sys
-from time import sleep
+from threading import Thread
+from time import monotonic, sleep
 
 import board
 import digitalio
@@ -17,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from profile_builder import ProfileBuilder
 from screens import draw_profile_builder
+from live_sensors import LiveThermocouples
 
 
 WIDTH, HEIGHT = 240, 320
@@ -25,8 +29,38 @@ SPI_HZ = 40_000_000
 USE_BGR = False 
 STATIC_DIR = ROOT / "web-server" / "static"
 LOGO_PATH = STATIC_DIR / "img" / "cupstone-logo.png"
-MENU_ITEMS = ("Select Roast Profile", "Build a Profile", "Begin Roasting", "View Data Logs")
+MENU_ITEMS = ("Select Roast Profile", "Build a Profile", "Begin Roasting", "Toggle Sensors")
+SENSOR_SELECTION = MENU_ITEMS.index("Toggle Sensors")
 POWER_SELECTION = len(MENU_ITEMS)
+# Add a second (name, chip select) pair here when the outlet probe is wired.
+THERMOCOUPLES = (("Thermocouple", board.D5),)
+SENSOR_INTERVAL = 1.0
+
+
+@contextmanager
+def run_web_dashboard(sensors):
+    try:
+        from werkzeug.serving import make_server
+        web = runpy.run_path(str(ROOT / "web-server" / "web-app.py"))["app"]
+        web.config["CUPSTONE_SENSOR_SOURCE"] = lambda: sensors.sample
+        server = make_server("0.0.0.0", 5000, web, threaded=True)
+    except ImportError as error:
+        print(f"Web dashboard unavailable: {error}. Install Flask in the app's Python environment.", flush=True)
+        yield
+        return
+    except (OSError, SystemExit) as error:
+        print(f"Web dashboard could not start on port 5000: {error}", flush=True)
+        yield
+        return
+
+    thread = Thread(target=server.serve_forever, name="Cupstone web dashboard", daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        server.shutdown()
+        thread.join()
+        server.server_close()
 
 
 def make_display():
@@ -108,7 +142,7 @@ def draw_header(frame, draw, heading, power_selected):
     draw.line((210, 21, 210, 32), fill=ink, width=2)
 
 
-def draw_screen(page, selected, fonts, confirm_power=False):
+def draw_screen(page, selected, fonts, confirm_power=False, sensors_enabled=False):
     frame = Image.new("RGB", (WIDTH, HEIGHT), "#fffdf9")
     draw = ImageDraw.Draw(frame)
     heading, body = fonts
@@ -126,6 +160,12 @@ def draw_screen(page, selected, fonts, confirm_power=False):
             draw.text(
                 (24, top + 11), label, font=body, fill="#fffdf9" if active else "#201a16"
             )
+            if index == SENSOR_SELECTION:
+                draw.ellipse(
+                    (202, top + 14, 218, top + 30),
+                    fill="#258453" if sensors_enabled else "#bc3f48",
+                    outline="#fffdf9",
+                )
         if page == "Confirm shutdown":
             frame = Image.blend(frame, Image.new("RGB", frame.size, "#201a16"), 0.4)
             draw = ImageDraw.Draw(frame)
@@ -182,6 +222,11 @@ def update_display(display, frame, previous=None):
 
 
 def main():
+    with LiveThermocouples(THERMOCOUPLES) as sensors, run_web_dashboard(sensors):
+        run_menu(sensors)
+
+
+def run_menu(sensors):
     events = Queue()
     display = make_display()
     fonts = load_fonts()
@@ -189,6 +234,7 @@ def main():
     selected = 0
     confirm_power = False
     builder = None
+    next_sample = 0.0
 
     with (
         DigitalInputDevice(17, pull_up=True) as a,
@@ -203,12 +249,22 @@ def main():
         previous = update_display(display, draw_screen(page, selected, fonts))
         # Callbacks queue input while this thread owns the UI and display.
         while True:
-            action = events.get()
+            if sensors.enabled and monotonic() >= next_sample:
+                sensors.poll()
+                next_sample = monotonic() + SENSOR_INTERVAL
+            try:
+                timeout = max(0, next_sample - monotonic()) if sensors.enabled else None
+                action = events.get(timeout=timeout)
+            except Empty:
+                continue
             if page == "Menu":
                 if action == "select":
                     if selected == POWER_SELECTION:
                         page = "Confirm shutdown"
                         confirm_power = False
+                    elif selected == SENSOR_SELECTION:
+                        sensors.toggle()
+                        next_sample = 0.0
                     else:
                         page = MENU_ITEMS[selected]
                         if page == "Build a Profile" and builder is None:
@@ -249,7 +305,7 @@ def main():
             if page == "Build a Profile":
                 frame = draw_profile_builder((WIDTH, HEIGHT), builder, fonts)
             else:
-                frame = draw_screen(page, selected, fonts, confirm_power)
+                frame = draw_screen(page, selected, fonts, confirm_power, sensors.enabled)
             previous = update_display(display, frame, previous)
 
 
