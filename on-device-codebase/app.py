@@ -5,6 +5,7 @@ from contextlib import contextmanager, nullcontext
 from os import getenv
 from pathlib import Path
 from queue import Empty, Queue
+from signal import SIGTERM, signal
 import json
 import runpy
 import socket
@@ -26,7 +27,10 @@ from screens import draw_profile_builder
 WIDTH, HEIGHT = 240, 320
 ROTATION = 180
 SPI_HZ = 40_000_000
-USE_BGR = False 
+USE_BGR = False
+# Backlight control uses BCM GPIO18, physical pin 12.
+BACKLIGHT_PIN = 18
+BACKLIGHT_ACTIVE_HIGH = True
 STATIC_DIR = ROOT / "web-server" / "static"
 LOGO_PATH = STATIC_DIR / "img" / "cupstone-logo.png"
 MENU_ITEMS = ("Select Roast Profile", "Build a Profile", "Begin Roasting", "Toggle Sensors")
@@ -349,6 +353,20 @@ def main(simulate=False, scale=2):
 
 
 @contextmanager
+def open_backlight():
+    from gpiozero import DigitalOutputDevice
+
+    with DigitalOutputDevice(
+        BACKLIGHT_PIN, active_high=BACKLIGHT_ACTIVE_HIGH, initial_value=False,
+    ) as backlight:
+        try:
+            yield backlight
+        finally:
+            # Darken the display when the app exits or its service stops.
+            backlight.off()
+
+
+@contextmanager
 def open_controls(events):
     from gpiozero import Button, DigitalInputDevice
 
@@ -379,8 +397,13 @@ def run_menu(sensors, simulator=None):
     next_wifi_check = 0.0
 
     # Desktop events and GPIO events use the same menu actions.
-    with (nullcontext() if simulator else open_controls(events)):
+    with (
+        (nullcontext(None) if simulator else open_backlight()) as backlight,
+        (nullcontext() if simulator else open_controls(events)),
+    ):
         previous = update_display(display, draw_screen(page, selected, fonts))
+        if backlight is not None:
+            backlight.on()
         # GPIO callbacks queue events for the menu to handle.
         while True:
             # Watch for the result only while the Wi-Fi setup screen is open.
@@ -448,9 +471,11 @@ def run_menu(sensors, simulator=None):
                         simulator.wait(5)
                         return
                     sleep(5)
+                    backlight.off()
                     try:
                         subprocess.run(["systemctl", "--no-ask-password", "poweroff"], check=True)
                     except (OSError, subprocess.CalledProcessError) as error:
+                        backlight.on()
                         print(f"Power off failed: {error}", flush=True)
                         page = "Shutdown failed"
                     else:
@@ -476,7 +501,13 @@ def run_menu(sensors, simulator=None):
             previous = update_display(display, frame, previous)
 
 
+def stop_for_shutdown(signum, frame):
+    # Let context managers turn off the backlight on a system shutdown.
+    raise SystemExit(0)
+
+
 if __name__ == "__main__":
+    signal(SIGTERM, stop_for_shutdown)
     parser = ArgumentParser(description="Run the Cupstone display and dashboard.")
     parser.add_argument("--simulate", action="store_true", help="Use the local laptop simulator")
     parser.add_argument("--scale", type=int, choices=(1, 2, 3), default=2,
