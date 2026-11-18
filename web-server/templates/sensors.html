@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Sensors{% endblock %}
+{% block content %}
+<main class="shell dashboard">
+    <div class="page-heading"><h1>Sensors</h1></div>
+    <section class="panel telemetry-panel" aria-labelledby="telemetry-title">
+        <div class="panel-header">
+            <div>
+                <div class="telemetry-heading">
+                    <h2 id="telemetry-title">Live telemetry</h2>
+                    <span id="telemetry-status" class="status status-waiting">Awaiting data</span>
+                </div>
+            </div>
+            <div class="chart-controls">
+                <label class="sr-only" for="chart-window">Time window</label>
+                <select id="chart-window">
+                    <option value="1">Last minute</option>
+                    <option value="5" selected>Last 5 minutes</option>
+                    <option value="15">Last 15 minutes</option>
+                    <option value="30">Last 30 minutes</option>
+                </select>
+                <button id="chart-pause" type="button" aria-pressed="false">Pause view</button>
+                <button class="unit-toggle" type="button" id="temperature-toggle"
+                        aria-label="Toggle Temperature Unit">°C/°F</button>
+            </div>
+        </div>
+        <div class="recording-bar" data-recording-url="{{ url_for('recording') }}">
+            <button id="recording-toggle" type="button" aria-pressed="false" disabled>Start recording</button>
+            <span id="recording-status" role="status">Checking recording status</span>
+            <a id="recording-download" href="#" download hidden>Download CSV</a>
+            <p id="recording-error" role="alert" hidden></p>
+        </div>
+        <div class="chart-legend" id="chart-legend" aria-label="Chart signals"></div>
+        <div class="chart-surface">
+            <canvas id="sensor-chart" role="img" aria-label="Live sensor temperatures over time."></canvas>
+            <p id="chart-empty">Waiting for sensor readings</p>
+        </div>
+        <dl class="telemetry-health">
+            <div><dt>Latest sample</dt><dd id="sensor-sampled">—</dd></div>
+            <div><dt>Reading age</dt><dd id="sample-age">—</dd></div>
+            <div><dt>Request time</dt><dd id="request-latency">—</dd></div>
+        </dl>
+    </section>
+    {% with detailed=true %}
+        {% include "sensor-panel.html" %}
+    {% endwith %}
+    <details class="panel telemetry-payload">
+        <summary>Latest sensor payload</summary>
+        <pre id="sensor-payload">Awaiting data</pre>
+    </details>
+</main>
+{% endblock %}
+{% block scripts %}
+    <script src="{{ url_for('static', filename='js/sensor-chart.js') }}" defer></script>
+    <script src="{{ url_for('static', filename='js/sensors.js') }}" defer></script>
+    <script src="{{ url_for('static', filename='js/recording.js') }}" defer></script>
+{% endblock %}

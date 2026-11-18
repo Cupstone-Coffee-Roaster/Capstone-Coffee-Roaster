@@ -1,0 +1,46 @@
+            <section class="panel sensor-panel" id="sensors" aria-labelledby="sensors-title"
+                     data-sensor-url="{{ url_for('sensor_readings') }}"
+                     data-sensor-sample='{{ sensor_sample | tojson }}'>
+                <div class="panel-header">
+                    <div>
+                        <h2 id="sensors-title">Sensor readings</h2>
+                    </div>
+                    {% if not detailed %}
+                    <span class="status status-waiting">{{ "Sensors off" if sensor_sample.enabled is sameas false else "Awaiting data" }}</span>
+                    {% endif %}
+                    {% if not detailed %}
+                    <button class="unit-toggle" type="button" id="temperature-toggle"
+                            aria-label="Toggle Temperature Unit">°C/°F</button>
+                    {% endif %}
+                </div>
+                <dl class="readings{{ ' readings-detailed' if detailed else '' }}">
+                    {% for probe in sensor_sample.get("thermocouples", [dict(sensor_sample, name="Thermocouple")]) %}
+                    <div class="temperature">
+                        <dt>{{ probe.name }}</dt>
+                        <dd>
+                            <span class="temperature-value">
+                                {{ '%.1f'|format(probe.temperature_c) if 'temperature_c' in probe else '—' }}
+                            </span>
+                            <span class="temperature-unit">°C</span>
+                        </dd>
+                        <dd><span class="sensor-error"{% if not probe.error %} hidden{% endif %}>{{ probe.error or "" }}</span></dd>
+                        {% if detailed %}
+                        <dd class="probe-status">Awaiting data</dd>
+                        <dd>
+                            <dl class="sensor-metrics">
+                                <div><dt class="alternate-unit-label">Fahrenheit</dt><dd class="alternate-value">—</dd></div>
+                                <div><dt>Minimum</dt><dd class="minimum-value">—</dd></div>
+                                <div><dt>Maximum</dt><dd class="maximum-value">—</dd></div>
+                            </dl>
+                        </dd>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                </dl>
+                {% if detailed %}
+                <dl class="sensor-summary">
+                    <div><dt>Inlet − exhaust</dt><dd id="temperature-difference">—</dd></div>
+                </dl>
+                {% endif %}
+            </section>
+

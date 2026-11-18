@@ -1,0 +1,42 @@
+{
+  "name": "Vienna \u00b7 40 g",
+  "dose_g": 40,
+  "points": [
+    {
+      "time_s": 0,
+      "inlet_c": 150,
+      "fan_percent": 65
+    },
+    {
+      "time_s": 120,
+      "inlet_c": 200,
+      "fan_percent": 65
+    },
+    {
+      "time_s": 240,
+      "inlet_c": 235,
+      "fan_percent": 60
+    },
+    {
+      "time_s": 300,
+      "inlet_c": 245,
+      "fan_percent": 60
+    },
+    {
+      "time_s": 480,
+      "inlet_c": 265,
+      "fan_percent": 55
+    }
+  ],
+  "metadata": {
+    "category": "generic",
+    "roast_level": "vienna",
+    "bean": "",
+    "notes": "Dark roast target progressing into second crack.",
+    "warnings": [
+      "Vienna is recommended only for use in a well-ventilated area due to the increased fumes produced after second crack."
+    ],
+    "generic": true,
+    "source_id": null
+  }
+}

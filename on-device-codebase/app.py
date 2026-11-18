@@ -1,6 +1,7 @@
 # Start the on-device menu and web dashboard.
 
-from contextlib import contextmanager
+from argparse import ArgumentParser
+from contextlib import contextmanager, nullcontext
 from os import getenv
 from pathlib import Path
 from queue import Empty, Queue
@@ -13,10 +14,6 @@ from textwrap import wrap
 from threading import Thread
 from time import monotonic, sleep
 
-import board
-import digitalio
-from adafruit_rgb_display.st7789 import ST7789
-from gpiozero import Button, DigitalInputDevice
 from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps
 
 # Make the shared profile module available when this file runs directly.
@@ -24,7 +21,6 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from profile_builder import ProfileBuilder
 from screens import draw_profile_builder
-from live_sensors import LiveThermocouples
 
 
 WIDTH, HEIGHT = 240, 320
@@ -40,20 +36,23 @@ POWER_SELECTION = PAIRING_SELECTION + 1
 QR_PATH = Path(__file__).resolve().parent / "assets" / "cupstone-qr.png"
 WIFI_QR_PATH = QR_PATH.with_name("wifi-setup-qr.png")
 # Add a second (name, chip select) pair here when the outlet probe is wired.
-THERMOCOUPLES = (("Thermocouple", board.D5),)
+THERMOCOUPLES = (("Thermocouple", 5),)
 SENSOR_INTERVAL = 1.0
 WIFI_STATUS_PATH = Path("/run/cupstone-wifi/status.json")
 
 
 @contextmanager
-def run_web_dashboard(sensors):
+def run_web_dashboard(sensors, simulator=None):
     try:
         # Load the web app and give it access to the latest sensor readings.
         from werkzeug.serving import make_server
         web = runpy.run_path(str(ROOT / "web-server" / "web-app.py"))["app"]
         web.config["CUPSTONE_SENSOR_SOURCE"] = lambda: sensors.sample
         bind_address = "0.0.0.0"
-        if getenv("CUPSTONE_HTTPS_PROXY") == "1":
+        if simulator:
+            bind_address = "127.0.0.1"
+            web.config["CUPSTONE_DATA_DIR"] = simulator.data_dir
+        if simulator is None and getenv("CUPSTONE_HTTPS_PROXY") == "1":
             from werkzeug.middleware.proxy_fix import ProxyFix
 
             # Only accept the proxy's HTTPS scheme when the backend is local.
@@ -72,6 +71,8 @@ def run_web_dashboard(sensors):
     # Serve web requests alongside the display menu.
     thread = Thread(target=server.serve_forever, name="Cupstone web dashboard", daemon=True)
     thread.start()
+    if simulator:
+        print("Simulator dashboard at http://localhost:5000", flush=True)
     try:
         yield
     finally:
@@ -79,9 +80,14 @@ def run_web_dashboard(sensors):
         server.shutdown()
         thread.join()
         server.server_close()
+        web.extensions["csv_recorder"].stop()
 
 
 def make_display():
+    import board
+    import digitalio
+    from adafruit_rgb_display.st7789 import ST7789
+
     display = ST7789(
         board.SPI(),
         cs=None,  # Linux drives CE0
@@ -320,24 +326,32 @@ def update_display(display, frame, previous=None):
 
 
 
-def main():
-    with LiveThermocouples(THERMOCOUPLES) as sensors, run_web_dashboard(sensors):
+def main(simulate=False, scale=2):
+    if simulate:
+        sys.path.insert(0, str(ROOT / ".simulator"))
+        try:
+            from simulator import Simulator
+        except ImportError as error:
+            raise SystemExit(
+                "Install the local simulator dependencies with "
+                "python -m pip install -r .simulator/requirements.txt"
+            ) from error
+        with Simulator(ROOT, scale) as desktop, run_web_dashboard(desktop.sensors, desktop):
+            run_menu(desktop.sensors, desktop)
+        return
+
+    import board
+    from live_sensors import LiveThermocouples
+
+    probes = tuple((name, getattr(board, f"D{pin}")) for name, pin in THERMOCOUPLES)
+    with LiveThermocouples(probes) as sensors, run_web_dashboard(sensors):
         run_menu(sensors)
 
 
-def run_menu(sensors):
-    events = Queue()
-    display = make_display()
-    fonts = load_fonts()
-    page = "Menu"
-    selected = 0
-    confirm_power = False
-    builder = None
-    next_sample = 0.0
-    wifi_status = {}
-    next_wifi_check = 0.0
+@contextmanager
+def open_controls(events):
+    from gpiozero import Button, DigitalInputDevice
 
-    # Open the encoder and buttons for the lifetime of the menu.
     with (
         DigitalInputDevice(17, pull_up=True) as a,
         DigitalInputDevice(27, pull_up=True) as b,
@@ -347,13 +361,31 @@ def run_menu(sensors):
         watch_encoder(a, b, events)
         select.when_pressed = lambda: events.put("select")
         back.when_released = lambda: events.put("back")
+        yield
 
+
+def run_menu(sensors, simulator=None):
+    events = simulator if simulator else Queue()
+    display = simulator if simulator else make_display()
+    wifi_read = simulator.read_wifi_status if simulator else read_wifi_status
+    wifi_request = simulator.request_wifi_setup if simulator else request_wifi_setup
+    fonts = load_fonts()
+    page = "Menu"
+    selected = 0
+    confirm_power = False
+    builder = None
+    next_sample = 0.0
+    wifi_status = {}
+    next_wifi_check = 0.0
+
+    # Desktop events and GPIO events use the same menu actions.
+    with (nullcontext() if simulator else open_controls(events)):
         previous = update_display(display, draw_screen(page, selected, fonts))
         # GPIO callbacks queue events for the menu to handle.
         while True:
             # Watch for the result only while the Wi-Fi setup screen is open.
             if page == "Wi-Fi setup" and monotonic() >= next_wifi_check:
-                status = read_wifi_status()
+                status = wifi_read()
                 next_wifi_check = monotonic() + 1.0
                 if status.get("mode") not in (None, "idle") and status != wifi_status:
                     wifi_status = status
@@ -382,9 +414,9 @@ def run_menu(sensors):
                         page = "Confirm shutdown"
                         confirm_power = False
                     elif selected == PAIRING_SELECTION:
-                        wifi_status = read_wifi_status()
+                        wifi_status = wifi_read()
                         if wifi_status.get("mode") not in ("setup", "starting", "connecting"):
-                            wifi_status = request_wifi_setup()
+                            wifi_status = wifi_request()
                             # Let the service publish a fresh result before checking its file.
                             next_wifi_check = monotonic() + 1.0
                         page = "Wi-Fi setup"
@@ -412,6 +444,9 @@ def run_menu(sensors):
                         display, draw_screen("Goodbye", selected, fonts), previous
                     )
                     # Leave the goodbye screen visible before requesting shutdown.
+                    if simulator:
+                        simulator.wait(5)
+                        return
                     sleep(5)
                     try:
                         subprocess.run(["systemctl", "--no-ask-password", "poweroff"], check=True)
@@ -442,7 +477,12 @@ def run_menu(sensors):
 
 
 if __name__ == "__main__":
+    parser = ArgumentParser(description="Run the Cupstone display and dashboard.")
+    parser.add_argument("--simulate", action="store_true", help="Use the local laptop simulator")
+    parser.add_argument("--scale", type=int, choices=(1, 2, 3), default=2,
+                        help="Desktop display magnification (default 2)")
+    args = parser.parse_args()
     try:
-        main()
+        main(simulate=args.simulate, scale=args.scale)
     except KeyboardInterrupt:
         pass

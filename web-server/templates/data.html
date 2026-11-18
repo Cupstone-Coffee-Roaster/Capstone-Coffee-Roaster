@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Data{% endblock %}
+{% block content %}
+<main class="shell dashboard">
+    <div class="page-heading"><h1>Data</h1></div>
+            <section class="panel logs" id="logs" aria-labelledby="logs-title">
+                <div class="panel-header">
+                    <div>
+                        <h2 id="logs-title">Roast logs</h2>
+                        <p>Download CSV files stored on the device.</p>
+                    </div>
+                </div>
+                {% if csv_files %}
+                <ul class="file-list">
+                    {% for file in csv_files %}
+                    <li><span>{{ file.name }}</span><a class="button" href="{{ file.url }}" download aria-label="Download {{ file.name }}">Download CSV</a></li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <div class="logs-empty">
+                    <span>No CSV files available yet.</span>
+                    <button type="button" disabled>Download CSV</button>
+                </div>
+                {% endif %}
+            </section>
+
+</main>
+{% endblock %}

@@ -1,0 +1,40 @@
+{
+  "name": "City+ \u00b7 20 g",
+  "dose_g": 20,
+  "points": [
+    {
+      "time_s": 0,
+      "inlet_c": 150,
+      "fan_percent": 55
+    },
+    {
+      "time_s": 90,
+      "inlet_c": 200,
+      "fan_percent": 55
+    },
+    {
+      "time_s": 180,
+      "inlet_c": 235,
+      "fan_percent": 50
+    },
+    {
+      "time_s": 240,
+      "inlet_c": 245,
+      "fan_percent": 50
+    },
+    {
+      "time_s": 330,
+      "inlet_c": 252.5,
+      "fan_percent": 45
+    }
+  ],
+  "metadata": {
+    "category": "generic",
+    "roast_level": "city_plus",
+    "bean": "",
+    "notes": "Light roast target with additional development after first crack.",
+    "warnings": [],
+    "generic": true,
+    "source_id": null
+  }
+}

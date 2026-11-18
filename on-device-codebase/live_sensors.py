@@ -1,6 +1,7 @@
 # Read MAX31855 probes on the shared SPI bus.
 
 from contextlib import ExitStack
+from time import time
 
 from digitalio import DigitalInOut
 
@@ -34,7 +35,7 @@ class LiveThermocouples:
         self.pin_errors = {}
         self.spi = None
         self.enabled = False
-        self.sample = {"enabled": False, "thermocouples": [{"name": name} for name, _ in probes]}
+        self.sample = {"timestamp_ms": round(time() * 1000), "enabled": False, "thermocouples": [{"name": name} for name, _ in probes]}
 
     def __enter__(self):
         for name, pin in self.probes:
@@ -63,6 +64,7 @@ class LiveThermocouples:
         self.enabled = not self.enabled
         # Clear old readings when switching modes.
         self.sample = {
+            "timestamp_ms": round(time() * 1000),
             "enabled": self.enabled,
             "thermocouples": [{"name": name} for name, _ in self.probes],
         }
@@ -107,4 +109,4 @@ class LiveThermocouples:
         # Keep the first reading at the top level for the dashboard.
         primary = {key: value for key, value in readings[0].items() if key != "name"} if readings else {}
         # Publish the complete sample for the dashboard thread.
-        self.sample = {"enabled": True, "thermocouples": readings, **primary}
+        self.sample = {"timestamp_ms": round(time() * 1000), "enabled": True, "thermocouples": readings, **primary}

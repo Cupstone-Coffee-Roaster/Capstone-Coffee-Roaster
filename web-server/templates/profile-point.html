@@ -1,0 +1,9 @@
+<fieldset class="profile-point">
+    <legend>Point <span class="point-number"></span></legend>
+    <div class="profile-point-fields">
+        <label>Time (s)<input name="time_s" type="number" value="{{ point.time_s }}" min="0" max="3599" step="1" required></label>
+        <label>Inlet (°C)<input name="inlet_c" type="number" value="{{ point.inlet_c }}" min="0" max="400" step="0.5" required></label>
+        <label>Fan (%)<input name="fan_percent" type="number" value="{{ point.fan_percent }}" min="0" max="100" step="1" required></label>
+        <button type="button" class="remove-point" aria-label="Remove point">Remove</button>
+    </div>
+</fieldset>

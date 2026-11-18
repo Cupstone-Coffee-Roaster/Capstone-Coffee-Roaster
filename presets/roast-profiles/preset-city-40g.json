@@ -1,0 +1,40 @@
+{
+  "name": "City \u00b7 40 g",
+  "dose_g": 40,
+  "points": [
+    {
+      "time_s": 0,
+      "inlet_c": 150,
+      "fan_percent": 65
+    },
+    {
+      "time_s": 120,
+      "inlet_c": 200,
+      "fan_percent": 65
+    },
+    {
+      "time_s": 240,
+      "inlet_c": 235,
+      "fan_percent": 60
+    },
+    {
+      "time_s": 300,
+      "inlet_c": 245,
+      "fan_percent": 60
+    },
+    {
+      "time_s": 360,
+      "inlet_c": 250,
+      "fan_percent": 55
+    }
+  ],
+  "metadata": {
+    "category": "generic",
+    "roast_level": "city",
+    "bean": "",
+    "notes": "Light roast target, around the completion of first crack.",
+    "warnings": [],
+    "generic": true,
+    "source_id": null
+  }
+}

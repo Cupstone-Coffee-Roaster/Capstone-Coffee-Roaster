@@ -5,6 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 from threading import Thread
+from time import time
 
 ROOT = Path(__file__).resolve().parent
 THERMOCOUPLE_ERROR = "Thermocouple read failed:"
@@ -24,15 +25,19 @@ def main():
                     if match:
                         temperature_c = float(match.group(1))
                         app.config["CUPSTONE_SENSOR_SAMPLE"] = {
+                            "timestamp_ms": round(time() * 1000),
                             "temperature_c": temperature_c,
                             "temperature_f": temperature_c * 9 / 5 + 32,
                         }
                     elif line.startswith(THERMOCOUPLE_ERROR):
                         app.config["CUPSTONE_SENSOR_SAMPLE"] = {
+                            "timestamp_ms": round(time() * 1000),
                             "error": line.removeprefix(THERMOCOUPLE_ERROR).strip(),
                         }
         finally:
-            app.config["CUPSTONE_SENSOR_SAMPLE"] = {"error": "Thermocouple output stopped"}
+            app.config["CUPSTONE_SENSOR_SAMPLE"] = {
+                "timestamp_ms": round(time() * 1000), "error": "Thermocouple output stopped",
+            }
 
     try:
         thermocouple = subprocess.Popen(
@@ -58,6 +63,7 @@ def main():
         app.run(host="0.0.0.0", port=5000, debug=False, use_reloader=False)
 
     finally:
+        app.extensions["csv_recorder"].stop()
         for process in processes:
             if process.poll() is None:
                 process.send_signal(signal.SIGINT)

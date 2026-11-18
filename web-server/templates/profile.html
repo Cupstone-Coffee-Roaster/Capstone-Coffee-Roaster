@@ -1,54 +1,60 @@
-<!doctype html>
-<html lang="en">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Edit roast profile | Cupstone</title>
-    {% include "app-head.html" %}
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
-</head>
-<body>
-    <main class="shell dashboard">
-        <section class="panel" aria-labelledby="profile-title">
-            <div class="panel-header">
-                <h2 id="profile-title">Edit roast profile</h2>
-                <a href="{{ url_for('index') }}#profiles">Back to profiles</a>
-            </div>
-            {% if error %}<p role="alert">{{ error }}</p>{% endif %}
-            {% if saved %}<p role="status">Profile saved.</p>{% endif %}
-            <form method="post">
-                <div class="pid-fields">
-                    <label class="setpoint">Profile name
-                        <input name="name" value="{{ profile.name }}" maxlength="80" required>
-                    </label>
-                    <label>Dose (g)
-                        <input name="dose_g" type="number" value="{{ profile.dose_g }}"
-                               min="{{ limits.dose_g[0] }}" max="{{ limits.dose_g[1] }}" required>
-                    </label>
+{% extends "base.html" %}
+{% block title %}{{ 'Create' if is_new else 'Edit' }} roast profile{% endblock %}
+{% block content %}
+<main class="shell dashboard profile-editor">
+    <div class="page-heading profile-heading"><div><h1>{{ 'Create' if is_new else 'Edit' }} a profile</h1><p>Create a new profile, or start from a template.</p></div><a href="{{ url_for('profiles_page') }}">Back to profiles</a></div>
+    {% if error %}<p class="profile-notice profile-warning" role="alert">{{ error }}</p>{% endif %}
+    {% if saved %}<p class="profile-notice" role="status">Profile saved.</p>{% endif %}
+    {% if is_new %}
+    <form method="get" action="{{ url_for('new_profile') }}" class="panel profile-start">
+        <h2>Choose a starting point</h2>
+        <div class="profile-source-options">
+            <label><input type="radio" name="base" value="scratch" {{ 'checked' if not source_id }}> Start from scratch</label>
+            <label><input type="radio" name="base" value="template" {{ 'checked' if source_id }}> Start from a template</label>
+        </div>
+        <div id="profile-source-picker" {% if not source_id %}hidden{% endif %}>
+        <div class="profile-actions">
+            <label class="profile-source-label">Starting profile<select name="source" id="profile-source">
+                {% for category, label in categories.items() %}<optgroup label="{{ label }}">
+                {% for item in profiles if item.metadata.category == category %}<option value="{{ item.id }}" {{ 'selected' if source_id == item.id }}>{{ item.name }}{% if not item.bundled %} · {{ item.dose_g }} g{% endif %}</option>{% endfor %}
+                </optgroup>{% endfor %}
+            </select></label>
+            <button type="submit">Load Template</button>
+        </div>
+        </div>
+    </form>
+    {% endif %}
+    {% for warning in profile.metadata.warnings if warning != vienna_warning %}<p class="profile-notice profile-warning">{{ warning }}</p>{% endfor %}
+    <p id="vienna-warning" class="profile-notice profile-warning" {% if profile.metadata.roast_level != 'vienna' and vienna_warning not in profile.metadata.warnings %}hidden{% endif %}>{{ vienna_warning }}</p>
+    <form method="post" id="profile-form" class="profile-editor-grid">
+        <div class="profile-editor-fields">
+            <section class="panel"><h2>Profile details</h2>
+                <div class="profile-fields">
+                    <label class="profile-wide">Name<input name="name" value="{{ profile.name }}" placeholder="Name your roast" maxlength="80" required></label>
+                    <label>Dose (g)<input name="dose_g" type="number" value="{{ profile.dose_g }}" min="1" max="999" step="1" required></label>
+                    <label>Roast level<select name="roast_level" id="roast-level"><option value="">Custom</option>{% for key, label in roast_levels.items() %}<option value="{{ key }}" {{ 'selected' if profile.metadata.roast_level == key }}>{{ label }}</option>{% endfor %}</select></label>
+                    <label class="profile-wide">Green coffee<input name="bean" id="profile-bean" value="{{ profile.metadata.bean }}" placeholder="Origin, producer or lot (optional for user profiles)" maxlength="160"></label>
+                    <label class="profile-wide">Notes<textarea name="notes" rows="4" maxlength="2000">{{ profile.metadata.notes }}</textarea></label>
                 </div>
-                {% for point in profile.points %}
-                <fieldset>
-                    <legend>Point {{ loop.index }}</legend>
-                    <div class="pid-fields">
-                        <label>Time (s)
-                            <input name="time_s" type="number" value="{{ point.time_s }}"
-                                   min="{{ limits.time_s[0] }}" max="{{ limits.time_s[1] }}"
-                                   {% if loop.first %}readonly{% endif %} required>
-                        </label>
-                        <label>Inlet (°C)
-                            <input name="inlet_c" type="number" value="{{ point.inlet_c }}" step="{{ temperature_step }}"
-                                   min="{{ limits.inlet_c[0] }}" max="{{ limits.inlet_c[1] }}" required>
-                        </label>
-                        <label>Fan (%)
-                            <input name="fan_percent" type="number" value="{{ point.fan_percent }}"
-                                   min="{{ limits.fan_percent[0] }}" max="{{ limits.fan_percent[1] }}" required>
-                        </label>
-                    </div>
-                </fieldset>
-                {% endfor %}
-                <div class="pid-footer"><button type="submit">Save changes</button></div>
-            </form>
-        </section>
-    </main>
-</body>
-</html>
+                <p class="profile-muted">Profiles created or edited here are saved as user profiles, including copies of presets.</p>
+            </section>
+            <section class="panel"><div class="panel-header"><h2>Roast curve</h2><button type="button" id="add-point">+ Add point</button></div>
+                <p class="profile-muted">Time is elapsed seconds. Set inlet air targets in 0.5 °C steps and fan output in 1% steps. Temperature ramps between points; fan output holds until the next point.</p>
+                <div id="profile-points">
+                    {% for point in profile.points %}{% include 'profile-point.html' %}{% endfor %}
+                </div>
+                <div class="profile-actions"><button type="submit">{{ 'Create profile' if is_new else 'Save changes' }}</button></div>
+            </section>
+        </div>
+        <aside class="profile-preview"><section class="panel"><div class="panel-header"><h2>Curve preview</h2><output id="profile-duration"></output></div>
+            <div class="profile-legend"><span>Inlet °C</span><span>Fan %</span></div>
+            <canvas id="profile-chart" role="img" aria-label="Live preview of target inlet temperature and fan output over time"></canvas>
+            <p class="profile-muted" id="preview-status" aria-live="polite"></p>
+            <p class="profile-muted">Roast level is a label. The curve controls inlet temperature and airflow; it does not measure bean temperature or detect first or second crack.</p>
+            <button class="profile-save" type="submit">{{ 'Create profile' if is_new else 'Save changes' }}</button>
+        </section></aside>
+    </form>
+    <template id="point-template">{% set point = {'time_s': 0, 'inlet_c': 0, 'fan_percent': 0} %}{% include 'profile-point.html' %}</template>
+</main>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/profile-editor.js') }}" defer></script>{% endblock %}

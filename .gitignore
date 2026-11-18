@@ -6,3 +6,6 @@ ENV/
 
 # On-device thermocouple logs
 /data/
+
+# Local desktop simulator
+/.simulator/

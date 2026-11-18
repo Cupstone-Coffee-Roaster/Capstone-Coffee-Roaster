@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Roast profiles{% endblock %}
+{% block content %}
+<main class="shell dashboard">
+    <div class="page-heading profile-heading"><div><h1>Roast profiles</h1></div><a class="button" href="{{ url_for('new_profile') }}">+ Create new</a></div>
+    {% for category, heading in [('user', 'Your profiles'), ('curated', 'Curated presets'), ('generic', 'Generic presets')] %}
+    <section class="profile-group" aria-labelledby="group-{{ category }}">
+        <h2 id="group-{{ category }}">{{ heading }}</h2>
+        {% if category == 'generic' %}<p class="profile-muted">Generic presets for testing a new green bean. Accuracy is not guaranteed for every type of bean.</p>{% endif %}
+        {% if category == 'curated' %}<p class="profile-muted">Cupstone Team profiles for a specific green coffee.</p>{% endif %}
+        <div class="profile-catalog">
+        {% for item in profiles if item.metadata.category == category %}
+            <article class="panel profile-card">
+                <span class="profile-tag">{{ categories[category] }}{% if item.metadata.generic and category != 'generic' %} · Generic{% endif %}</span>
+                <h3>{{ item.name }}</h3>
+                <p>{{ item.dose_g }} g dose · {{ (item.points[-1].time_s // 60)|int }}:{{ '%02d'|format((item.points[-1].time_s % 60)|int) }}</p>
+                {% if item.metadata.bean %}<p>{{ item.metadata.bean }}</p>{% endif %}
+                {% for warning in item.metadata.warnings %}<p class="profile-warning">{{ warning }}</p>{% endfor %}
+                <div class="profile-actions">
+                    {% if not item.bundled %}<a class="button" href="{{ url_for('edit_profile', profile_id=item.id) }}">Edit</a>{% endif %}
+                    <a class="{{ 'button' if item.bundled else '' }}" href="{{ url_for('new_profile', source=item.id) }}">{{ 'Use preset' if item.bundled else 'Create a copy' }}</a>
+                </div>
+            </article>
+        {% else %}<p class="profile-muted">{{ 'No saved profiles yet. Create one here or on the roaster.' if category == 'user' else 'No presets in this category yet.' }}</p>{% endfor %}
+        </div>
+    </section>
+    {% endfor %}
+</main>
+{% endblock %}

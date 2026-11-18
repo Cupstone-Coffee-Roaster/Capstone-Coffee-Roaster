@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Cupstone{% endblock %} | Cupstone</title>
+    {% include "app-head.html" %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <script src="{{ url_for('static', filename='js/navigation.js') }}" defer></script>
+</head>
+<body>
+    <header class="site-header">
+        <div class="shell header-inner">
+            <a class="brand" href="{{ url_for('index') }}">
+                <span class="brand-bean" aria-hidden="true"></span>
+                <span>Cupstone</span>
+            </a>
+            <button class="menu-toggle" type="button" aria-label="Open menu"
+                    aria-expanded="false" aria-controls="site-nav">
+                <span></span><span></span><span></span>
+            </button>
+            <nav class="site-nav" id="site-nav" aria-label="Main navigation">
+                {% for endpoint, label in [
+                    ('index', 'Dashboard'), ('sensors_page', 'Sensors'),
+                    ('profiles_page', 'Roast profiles'), ('data_page', 'Data')
+                ] %}
+                <a href="{{ url_for(endpoint) }}"
+                   {% if request.endpoint == endpoint or (endpoint == 'profiles_page' and request.endpoint in ('edit_profile', 'new_profile')) %}aria-current="page"{% endif %}>{{ label }}</a>
+                {% endfor %}
+            </nav>
+            <a class="button nav-install" href="{{ url_for('install_page') }}"
+               {% if request.endpoint == 'install_page' %}aria-current="page"{% endif %}>Install App</a>
+        </div>
+    </header>
+    {% block content %}{% endblock %}
+    {% block scripts %}{% endblock %}
+</body>
+</html>
