@@ -6,12 +6,13 @@ import sys
 from flask import Flask, abort, jsonify, redirect, render_template, request, send_file, url_for
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "on-device-codebase"))
 from roast_profiles import (
     CATEGORIES, FIELDS, RANGES, ROAST_LEVELS, TEMPERATURE_STEP, VIENNA_WARNING,
     create_profile, is_preset, profile_catalog, read_profile, update_profile, validate_metadata,
 )
 from sensor_logging import CsvRecorder
+from settings_editor import GROUPS
 
 app = Flask(__name__)
 DATA_DIR = ROOT / "data"
@@ -64,8 +65,68 @@ def index():
     pid_action = None
 
     return render_template(
-        "index.html", sensor_sample=current_sensor_sample(), pid=pid, pid_action=pid_action,
+        "index.html", sensor_sample=current_sensor_sample(), pid=pid, pid_action=pid_action, roast_profiles=profile_catalog(),
     )
+
+
+@app.route("/api/roast", methods=["GET", "POST"])
+def roast_control():
+    controller = app.config.get("CUPSTONE_ROASTER")
+    if controller is None:
+        return jsonify(state="unavailable", message="Start the on-device app to use roast controls."), 503
+    if request.method == "POST":
+        origin = request.headers.get("Origin")
+        if origin and origin != request.host_url.rstrip("/"):
+            abort(403)
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            return jsonify(error="Choose a roast command."), 400
+        try:
+            if data.get("action") == "select":
+                profile_id = data.get("profile_id")
+                controller.select_profile(profile_id, read_profile(profile_id))
+            else:
+                controller.command(data.get("action"))
+        except (ValueError, FileNotFoundError, TypeError) as error:
+            return jsonify(error=str(error)), 400
+    response = jsonify(controller.status())
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.get("/debug")
+def debug_page():
+    return render_template("debug.html", setting_groups=GROUPS)
+
+
+@app.route("/api/roaster-settings", methods=["GET", "POST"])
+def roaster_settings():
+    controller = app.config.get("CUPSTONE_ROASTER")
+    if controller is None:
+        return jsonify(error="Start the on-device app to edit roaster settings."), 503
+    try:
+        if request.method == "POST":
+            origin = request.headers.get("Origin")
+            if origin and origin != request.host_url.rstrip("/"):
+                abort(403)
+            data = request.get_json(silent=True)
+            if not isinstance(data, dict):
+                return jsonify(error="Supply the settings and their revision."), 400
+            if data.get("action") == "toggle_sensors":
+                controller.toggle_sensors()
+                result = controller.settings_status()
+            else:
+                result = controller.save_settings(data.get("settings"), data.get("revision"))
+        else:
+            result = controller.settings_status()
+    except ValueError as error:
+        return jsonify(error=str(error)), 400
+    except (OSError, KeyError, TypeError):
+        app.logger.exception("Could not read or save roaster settings")
+        return jsonify(error="Could not read or save settings. Check the JSON file and file permissions."), 500
+    response = jsonify(result)
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @app.get("/sensors")

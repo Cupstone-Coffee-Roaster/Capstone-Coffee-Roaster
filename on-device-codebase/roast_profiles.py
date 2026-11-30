@@ -9,7 +9,7 @@ import re
 from tempfile import NamedTemporaryFile
 
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 PROFILE_DIR = ROOT / "data" / "profiles"
 PRESET_DIR = ROOT / "presets" / "roast-profiles"
 PROFILE_ID = re.compile(r"[0-9]+g-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{2,}")

@@ -12,6 +12,8 @@ from uuid import uuid4
 COLUMNS = (
     "timestamp_utc", "elapsed_s", "sensors_enabled", "probe",
     "temperature_c", "temperature_f", "error", "fan_percent", "heater_on",
+    "roast_state", "profile_id", "roast_elapsed_s", "stage", "target_inlet_c",
+    "heater_duty_percent", "estimated_bean_c", "time_offset_s", "first_crack_s",
 )
 
 
@@ -130,11 +132,15 @@ class CsvRecorder:
             fan = sample.get("fan_percent")
             fan_valid = isinstance(fan, (int, float)) and isfinite(fan) and 0 <= fan <= 100
             heater = sample.get("heater_on")
+            roast = sample.get("roast", {})
             session["writer"].writerow((
                 captured, round((timestamp - session["started_ms"]) / 1000, 3),
                 int(bool(enabled)), probe.get("name", ""),
                 temperature if valid else "", round(temperature * 9 / 5 + 32, 3) if valid else "",
                 error, fan if fan_valid else "", int(heater) if isinstance(heater, bool) else "",
+                *[roast.get(key, "") for key in ("state", "profile_id", "elapsed_s", "stage", "target_inlet_c",
+                    "heater_duty_percent", "estimated_bean_c", "time_offset_s")],
+                ";".join(str(value) for value in roast.get("first_crack_s", [])),
             ))
             session["rows"] += 1
         # Each published snapshot is available for download immediately.

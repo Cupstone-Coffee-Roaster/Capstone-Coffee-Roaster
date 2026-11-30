@@ -20,12 +20,13 @@
                         <h2 id="controller-title">PID Controller</h2>
                     </div>
                 </div>
-                <p>Information Coming Soon!</p>
+                {% include 'roast-panel.html' %}
             </section>
 
         </div>
     </main>
 {% endblock %}
 {% block scripts %}
+    <script src="{{ url_for('static', filename='js/roast.js') }}" defer></script>
     <script src="{{ url_for('static', filename='js/sensors.js') }}" defer></script>
 {% endblock %}

@@ -1,0 +1,15 @@
+<div id="roast-panel">
+    <label>Roast profile<select id="roast-profile"><option value="">Choose a profile</option>{% for item in roast_profiles %}<option value="{{ item.id }}">{{ item.name }} · {{ item.dose_g }} g</option>{% endfor %}</select></label>
+    <button type="button" id="roast-select">Select profile</button>
+    <p id="roast-state" role="status">Connecting to roaster…</p>
+    <p id="roast-message"></p>
+    <dl id="roast-values"></dl>
+    <div class="roast-buttons">
+        <button type="button" data-roast="start">Begin roast</button>
+        <button type="button" data-roast="stop">STOP ROAST</button>
+        <button type="button" data-roast="first_crack">FIRST CRACK</button>
+        <button type="button" id="roast-estop" data-roast="estop" class="roast-estop">E-STOP</button>
+    </div>
+    <p>STOP ROAST cuts heat and cools at full airflow. E-STOP cuts heat and fan and stays latched until reset. These are software controls; keep a physical power disconnect available.</p>
+    <p id="roast-error" role="alert"></p>
+</div>

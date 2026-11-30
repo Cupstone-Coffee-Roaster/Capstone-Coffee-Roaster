@@ -22,6 +22,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from profile_builder import ProfileBuilder
 from screens import draw_profile_builder
+from roast_profiles import profile_catalog, read_profile
+from roaster import Roaster, Outputs, load_settings
 
 
 WIDTH, HEIGHT = 240, 320
@@ -39,19 +41,17 @@ PAIRING_SELECTION = len(MENU_ITEMS)
 POWER_SELECTION = PAIRING_SELECTION + 1
 QR_PATH = Path(__file__).resolve().parent / "assets" / "cupstone-qr.png"
 WIFI_QR_PATH = QR_PATH.with_name("wifi-setup-qr.png")
-# Add a second (name, chip select) pair here when the outlet probe is wired.
-THERMOCOUPLES = (("Thermocouple", 5),)
-SENSOR_INTERVAL = 1.0
 WIFI_STATUS_PATH = Path("/run/cupstone-wifi/status.json")
 
 
 @contextmanager
-def run_web_dashboard(sensors, simulator=None):
+def run_web_dashboard(sensors, simulator=None, roaster=None):
     try:
         # Load the web app and give it access to the latest sensor readings.
         from werkzeug.serving import make_server
         web = runpy.run_path(str(ROOT / "web-server" / "web-app.py"))["app"]
-        web.config["CUPSTONE_SENSOR_SOURCE"] = lambda: sensors.sample
+        web.config["CUPSTONE_SENSOR_SOURCE"] = roaster.sample if roaster else lambda: sensors.sample
+        web.config["CUPSTONE_ROASTER"] = roaster
         bind_address = "0.0.0.0"
         if simulator:
             bind_address = "127.0.0.1"
@@ -340,16 +340,27 @@ def main(simulate=False, scale=2):
                 "Install the local simulator dependencies with "
                 "python -m pip install -r .simulator/requirements.txt"
             ) from error
-        with Simulator(ROOT, scale) as desktop, run_web_dashboard(desktop.sensors, desktop):
-            run_menu(desktop.sensors, desktop)
+        with Simulator(ROOT, scale) as desktop:
+            settings_path = desktop.data_dir / "roaster_settings.json"
+            settings_path.parent.mkdir(parents=True, exist_ok=True)
+            if not settings_path.exists():
+                settings_path.write_text(json.dumps(load_settings(), indent=2) + "\n")
+            settings = load_settings(settings_path)
+            with Roaster(desktop.sensors, settings, Outputs(settings, simulate=True),
+                         log_dir=desktop.data_dir / "roasts", settings_path=settings_path) as roaster:
+                with run_web_dashboard(desktop.sensors, desktop, roaster):
+                    run_menu(desktop.sensors, desktop, roaster)
         return
 
     import board
     from live_sensors import LiveThermocouples
 
-    probes = tuple((name, getattr(board, f"D{pin}")) for name, pin in THERMOCOUPLES)
-    with LiveThermocouples(probes) as sensors, run_web_dashboard(sensors):
-        run_menu(sensors)
+    settings = load_settings()
+    probes = (("Inlet", board.D5), ("Exhaust", getattr(board, f"D{settings['outlet_cs_pin']}")))
+    with LiveThermocouples(probes) as sensors:
+        with Roaster(sensors, settings, Outputs(settings), log_dir=ROOT / "data" / "roasts") as roaster:
+            with run_web_dashboard(sensors, roaster=roaster):
+                run_menu(sensors, roaster=roaster)
 
 
 @contextmanager
@@ -382,9 +393,45 @@ def open_controls(events):
         yield
 
 
-def run_menu(sensors, simulator=None):
+def launch_doom(display, events, roaster, simulator=None):
+    if simulator:
+        raise RuntimeError("DOOM needs the Pi display. Exit this message with Back.")
+    directory = Path(__file__).resolve().parent / "DOOM"
+    engine = directory / "doom-tft"
+    wad = directory / "doom1.wad"
+    if not wad.is_file():
+        wad = Path("/usr/share/games/doom/freedoom1.wad")
+    if not engine.is_file() or not wad.is_file():
+        raise RuntimeError("Install doom-tft and doom1.wad in on-device-codebase/DOOM first.")
+
+    # Keep web requests from starting a roast while the game owns the screen.
+    with roaster.lock:
+        if roaster.state != "idle":
+            raise RuntimeError("Return to the idle main menu before playing DOOM.")
+        roaster.outputs.set(False, 0)
+        roaster.doom_active = True
+    try:
+        game = runpy.run_path(str(directory / "doom_tft.py"))
+        display.image(Image.new("RGB", (WIDTH, HEIGHT)))
+        game["play"](engine, wad, display=display, events=events,
+                     should_stop=lambda: roaster.status()["state"] != "idle")
+    finally:
+        with roaster.lock:
+            roaster.doom_active = False
+        # Do not let leftover game inputs select something in the menu.
+        while True:
+            try:
+                events.get_nowait()
+            except Empty:
+                break
+
+
+def run_menu(sensors, simulator=None, roaster=None):
     events = simulator if simulator else Queue()
-    display = simulator if simulator else make_display()
+    with (roaster.lock if roaster else nullcontext()):
+        display = simulator if simulator else make_display()
+    if roaster and not simulator:
+        display = LockedDisplay(display, roaster.lock)
     wifi_read = simulator.read_wifi_status if simulator else read_wifi_status
     wifi_request = simulator.request_wifi_setup if simulator else request_wifi_setup
     fonts = load_fonts()
@@ -392,9 +439,13 @@ def run_menu(sensors, simulator=None):
     selected = 0
     confirm_power = False
     builder = None
-    next_sample = 0.0
     wifi_status = {}
     next_wifi_check = 0.0
+    roast_selected = 0
+    available_profiles = []
+    profile_selected = 0
+    notice = ""
+    back_presses = []
 
     # Desktop events and GPIO events use the same menu actions.
     with (
@@ -419,19 +470,80 @@ def run_menu(sensors, simulator=None):
                                              sensors_enabled=sensors.enabled,
                                              wifi_status=wifi_status), previous,
                     )
-            if sensors.enabled and monotonic() >= next_sample:
-                sensors.poll()
-                next_sample = monotonic() + SENSOR_INTERVAL
+            roast_status = roaster.status() if roaster else {}
+            if roast_status.get("state") in ("roasting", "cooling", "fault", "estop", "complete"):
+                page = "Roast"
+            if page == "Roast":
+                roast_selected = min(roast_selected, len(roast_actions(roast_status)) - 1)
+                shown = dict(roast_status)
+                if notice:
+                    shown["message"] = notice
+                previous = update_display(display, draw_roast(shown, roast_selected, fonts), previous)
             try:
                 # Wait for input until the next sensor reading is due.
-                timeout = max(0, next_sample - monotonic()) if sensors.enabled else None
+                timeout = 0.2
                 if page == "Wi-Fi setup":
                     wifi_timeout = max(0, next_wifi_check - monotonic())
                     timeout = min(timeout, wifi_timeout) if timeout is not None else wifi_timeout
                 action = events.get(timeout=timeout)
             except Empty:
                 continue
-            if page == "Menu":
+            # Only five consecutive Back presses on the main menu count.
+            if page == "Menu" and action == "back":
+                now = monotonic()
+                back_presses = [pressed for pressed in back_presses if now - pressed <= 2]
+                back_presses.append(now)
+                if len(back_presses) < 5:
+                    continue
+                back_presses.clear()
+                try:
+                    launch_doom(display, events, roaster, simulator)
+                except (OSError, RuntimeError) as error:
+                    print(f"DOOM could not run: {error}", flush=True)
+                    notice = str(error)
+                    page = "Roast notice"
+                if page == "Roast notice":
+                    frame = draw_roast_notice(notice, fonts, heading="DOOM")
+                else:
+                    frame = draw_screen(page, selected, fonts, sensors_enabled=sensors.enabled)
+                previous = update_display(display, frame)
+                continue
+            back_presses.clear()
+            if page == "Roast":
+                current = roaster.status()
+                if current["state"] != roast_status["state"]:
+                    # Redraw changed buttons before accepting a selection.
+                    continue
+                choices = roast_actions(current)
+                roast_selected = min(roast_selected, len(choices) - 1)
+                if action in ("next", "previous"):
+                    roast_selected = (roast_selected + (1 if action == "next" else -1)) % len(choices)
+                elif action == "select" or (action == "back" and current["state"] == "complete"):
+                    command = "acknowledge" if action == "back" else choices[roast_selected][0]
+                    try:
+                        roaster.command(command)
+                        notice = ""
+                    except ValueError as error:
+                        notice = str(error)
+                    else:
+                        if command == "acknowledge":
+                            page = "Menu"
+                            roast_selected = 0
+                            previous = update_display(display, draw_screen(page, selected, fonts, sensors_enabled=sensors.enabled), previous)
+                continue
+            elif page == "Select Roast Profile":
+                if action == "back":
+                    page = "Menu"
+                elif available_profiles and action in ("next", "previous"):
+                    profile_selected = (profile_selected + (1 if action == "next" else -1)) % len(available_profiles)
+                elif available_profiles and action == "select":
+                    item = available_profiles[profile_selected]
+                    roaster.select_profile(item["id"], read_profile(item["id"]))
+                    page = "Menu"
+                frame = draw_profile_selection(available_profiles, profile_selected, fonts) if page != "Menu" else draw_screen(page, selected, fonts, sensors_enabled=sensors.enabled)
+                previous = update_display(display, frame, previous)
+                continue
+            elif page == "Menu":
                 if action == "select":
                     if selected == POWER_SELECTION:
                         page = "Confirm shutdown"
@@ -445,10 +557,23 @@ def run_menu(sensors, simulator=None):
                         page = "Wi-Fi setup"
                     elif selected == SENSOR_SELECTION:
                         # Toggle live readings without leaving the menu.
-                        sensors.toggle()
-                        next_sample = 0.0
+                        try:
+                            roaster.toggle_sensors()
+                        except ValueError as error:
+                            notice = str(error)
                     else:
                         page = MENU_ITEMS[selected]
+                        if page == "Select Roast Profile":
+                            available_profiles = profile_catalog()
+                            profile_selected = 0
+                        elif page == "Begin Roasting":
+                            try:
+                                roaster.command("start")
+                            except (ValueError, OSError) as error:
+                                notice = str(error)
+                                page = "Roast notice"
+                            else:
+                                page = "Roast"
                         if page == "Build a Profile" and builder is None:
                             builder = ProfileBuilder()
                 elif action in ("next", "previous"):
@@ -492,13 +617,93 @@ def run_menu(sensors, simulator=None):
                 page = "Menu"
             else:
                 continue
-            if page == "Build a Profile":
+            if page == "Select Roast Profile":
+                frame = draw_profile_selection(available_profiles, profile_selected, fonts)
+            elif page == "Roast notice":
+                frame = draw_roast_notice(notice, fonts)
+            elif page == "Roast":
+                frame = draw_roast(roaster.status(), roast_selected, fonts)
+            elif page == "Build a Profile":
                 frame = draw_profile_builder((WIDTH, HEIGHT), builder, fonts)
             else:
                 frame = draw_screen(
                     page, selected, fonts, confirm_power, sensors.enabled, wifi_status,
                 )
             previous = update_display(display, frame, previous)
+
+
+class LockedDisplay:
+    def __init__(self, display, lock):
+        self.display, self.lock = display, lock
+        self.width, self.height = display.width, display.height
+
+    def image(self, *args, **kwargs):
+        # Thermocouple chip-select must stay exclusive during its SPI transfer.
+        with self.lock:
+            self.display.image(*args, **kwargs)
+
+    def write(self, *args, **kwargs):
+        # DOOM shares the same SPI lock and existing display connection.
+        with self.lock:
+            self.display.write(*args, **kwargs)
+
+
+def draw_roast_notice(message, fonts, heading="Roast setup"):
+    frame = Image.new("RGB", (WIDTH, HEIGHT), "#fffdf9")
+    draw = ImageDraw.Draw(frame)
+    draw.text((12, 18), heading, font=fonts[0], fill="#201a16")
+    draw.multiline_text((12, 70), "\n".join(wrap(message, 25)), font=fonts[1], fill="#201a16", spacing=8)
+    return frame
+
+
+def draw_profile_selection(profiles, selected, fonts):
+    if not profiles:
+        return draw_roast_notice("No profiles saved yet.", fonts)
+    frame = Image.new("RGB", (WIDTH, HEIGHT), "#fffdf9")
+    draw = ImageDraw.Draw(frame)
+    draw.text((12, 14), "Select profile", font=fonts[0], fill="#201a16")
+    start = max(0, selected - 2)
+    for index in range(start, min(len(profiles), start + 5)):
+        y = 64 + 48 * (index - start)
+        draw.rounded_rectangle((8, y, 231, y + 42), radius=8, fill="#824527" if index == selected else "#eae1d6")
+        draw.text((14, y + 12), profiles[index]["name"][:25], font=fonts[1], fill="white" if index == selected else "#201a16")
+    return frame
+
+
+def roast_actions(status):
+    state = status.get("state")
+    if state == "complete":
+        return (("acknowledge", "MAIN MENU"),)
+    if state == "estop":
+        return (("reset", "RESET E-STOP"),)
+    if state == "fault":
+        return (("stop", "RETRY COOLING"), ("estop", "E-STOP"))
+    if state == "cooling":
+        return (("stop", "STOP ROAST"), ("estop", "E-STOP"))
+    return (("stop", "STOP ROAST"), ("first_crack", "FIRST CRACK"), ("estop", "E-STOP"))
+
+
+def draw_roast(status, selected, fonts):
+    state = status.get("state", "idle")
+    flash = int(monotonic()) % 2 == 0
+    color = "#f28a8a" if state == "estop" and flash else "#f6dc72" if state == "cooling" and flash else "#8ed59f" if state == "complete" and flash else "#fffdf9"
+    frame = Image.new("RGB", (WIDTH, HEIGHT), color)
+    draw = ImageDraw.Draw(frame)
+    draw.text((12, 10), state.upper(), font=fonts[0], fill="#201a16")
+    elapsed = int(status.get("elapsed_s", 0))
+    lines = [f"Stage {status.get('stage', 0)}/{status.get('stages', 0)}   {elapsed // 60}:{elapsed % 60:02}"]
+    for key, label in (("inlet_c", "Inlet"), ("exhaust_c", "Exhaust")):
+        value = status.get(key)
+        lines.append(f"{label}: {value:.1f} C" if value is not None else f"{label}: unavailable")
+    lines.append(f"Heat {status.get('heater_duty_percent', 0):.0f}%  Fan {status.get('fan_percent', 0):.0f}%")
+    draw.multiline_text((12, 48), "\n".join(lines), font=fonts[1], fill="#201a16", spacing=5)
+    message = "Ready to remove beans" if state == "complete" else "Cooling at full airflow" if state == "cooling" else status.get("message", "")
+    draw.text((12, 151), message[:27], font=fonts[1], fill="#201a16")
+    for index, (_, label) in enumerate(roast_actions(status)):
+        y = 180 + index * 33
+        draw.rounded_rectangle((10, y, 230, y + 29), radius=6, fill="#824527" if index == selected else "#eae1d6")
+        draw.text((20, y + 6), label, font=fonts[1], fill="white" if index == selected else "#201a16")
+    return frame
 
 
 def stop_for_shutdown(signum, frame):

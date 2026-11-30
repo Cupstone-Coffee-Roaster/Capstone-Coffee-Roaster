@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Roaster debug{% endblock %}
+{% block content %}
+<main class="shell dashboard debug-page">
+    <div class="page-heading"><h1>ROASTER DEBUG</h1><p>Configuration / runtime diagnostics</p></div>
+    <section class="panel debug-status" aria-labelledby="debug-status-title">
+        <h2 id="debug-status-title">Live controller</h2>
+        <p id="debug-connection" role="status">Connecting…</p>
+        <dl id="debug-readouts"></dl>
+        <div class="debug-actions">
+            <button type="button" id="debug-sensors" disabled>Toggle sensors</button>
+            <button type="button" id="debug-record" disabled>Start manual CSV</button>
+            <button type="button" data-debug-command="stop">STOP ROAST / COOL</button>
+            <button type="button" id="debug-estop" data-debug-command="estop" class="roast-estop">E-STOP</button>
+            <a href="{{ url_for('sensors_page') }}">Sensor graph and CSV download</a>
+        </div>
+        <p>Readings and relay/fan values are software commands, not proof of airflow or heater power. Software E-STOP does not replace a physical power disconnect.</p>
+    </section>
+    <p class="profile-notice">Save only while idle or fully cooled. PID, limits, cooling, and estimate settings apply immediately. Output setup fields require an app restart; new roasts are blocked until pending output changes are applied.</p>
+    <p id="debug-pending" class="profile-notice profile-warning" hidden></p>
+    <p id="debug-error" class="profile-warning" role="alert" hidden></p>
+    <form id="debug-settings">
+        <div class="debug-settings-grid">
+        {% for group, fields in setting_groups.items() %}
+            <fieldset class="panel debug-settings-group" disabled>
+                <legend>{{ group }}</legend>
+                {% for key, label, help, low, high, step in fields %}
+                <label class="debug-setting">
+                    <code>{{ key }}</code>
+                    {% if step == 'bool' %}
+                    <input type="checkbox" name="{{ key }}">
+                    {% else %}
+                    <input type="number" name="{{ key }}" step="{{ step }}" {% if low is not none %}min="{{ low }}"{% endif %} {% if high is not none %}max="{{ high }}"{% endif %} required>
+                    {% endif %}
+                    <small><strong>{{ label }}</strong> — {{ help }}</small>
+                </label>
+                {% endfor %}
+            </fieldset>
+        {% endfor %}
+        </div>
+        <div class="panel debug-save">
+            <p id="debug-save-state" role="status">Load settings before editing.</p>
+            <div class="debug-actions">
+                <button type="submit" id="debug-save" disabled>Save settings</button>
+                <button type="button" id="debug-reload">Reload saved settings</button>
+            </div>
+            <p>Reload discards unsaved edits. Restart the Python app or its service on the Pi to apply pending output changes. In the laptop simulator, settings save separately under <code>data/simulator</code>.</p>
+        </div>
+    </form>
+    <details class="panel debug-json"><summary>Saved settings, active settings and raw diagnostics</summary><pre id="debug-json"></pre></details>
+</main>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/debug.js') }}" defer></script>{% endblock %}
