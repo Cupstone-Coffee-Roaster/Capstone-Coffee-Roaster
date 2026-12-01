@@ -14,6 +14,7 @@ COLUMNS = (
     "temperature_c", "temperature_f", "error", "fan_percent", "heater_on",
     "roast_state", "profile_id", "roast_elapsed_s", "stage", "target_inlet_c",
     "heater_duty_percent", "estimated_bean_c", "time_offset_s", "first_crack_s",
+    "raw_temperature_c", "raw_temperature_f",
 )
 
 
@@ -141,6 +142,8 @@ class CsvRecorder:
                 *[roast.get(key, "") for key in ("state", "profile_id", "elapsed_s", "stage", "target_inlet_c",
                     "heater_duty_percent", "estimated_bean_c", "time_offset_s")],
                 ";".join(str(value) for value in roast.get("first_crack_s", [])),
+                probe.get("raw_temperature_c", "") if valid else "",
+                round(probe["raw_temperature_c"] * 9 / 5 + 32, 3) if valid and "raw_temperature_c" in probe else "",
             ))
             session["rows"] += 1
         # Each published snapshot is available for download immediately.

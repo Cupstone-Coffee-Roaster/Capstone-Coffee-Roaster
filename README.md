@@ -66,9 +66,23 @@ PID output is a 0–80% demand by default, with anti-windup and derivative on th
 
 The two interfaces share state. The display shows phase/stage, elapsed time, temperatures, heater demand and fan command. Yellow flashes mean cooling; green flashes mean completion.
 
-Cooling requires both readings at or below 40 °C, within 5 °C of each other, continuously for 30 seconds, and at least 60 seconds of fan cooling. These are initial settings. Equal readings alone are not enough because both can be hot. An exhaust sensor cannot prove every bean or surface is safe to touch; validate these thresholds against actual bean/chamber temperatures before relying on the ready-to-remove indication.
+Cooling requires both probes at or below 37 °C for 10 seconds of valid readings, and at least 60 seconds of fan cooling. The probes no longer have to match each other. Both raw and filtered values must be below the threshold. A brief dropout pauses the hold timer without counting missing time; a warm reading resets it. The screen and Debug page show cooling progress. These are initial settings, not proof that every bean or surface is safe to touch; validate them against actual bean/chamber temperatures.
 
-Sensor samples are taken about once per second and the controller checks outputs about every 0.1 seconds. Faulty readings, temperature limits and delayed control updates over 3 seconds prevent further heating. Software timing is not hard real time. Normal process exit, Ctrl+C and system shutdown remove both outputs. They cannot continue cooling after power removal; normally STOP ROAST and finish cooling before shutting down the Pi. No roast resumes automatically after reboot.
+Sensor samples are taken about once per second and the controller checks outputs about every 0.1 seconds. A brief dropout does not switch off the heater just because a reading was missed. If the inlet reading is missing, the last calculated heater duty continues through the normal relay windows. PID integration pauses and its derivative restarts when inlet data returns. If only the exhaust reading is missing, the PID continues using valid inlet readings. The fan follows the profile and the roast clock keeps advancing. Cooling always keeps heat off and uses full fan.
+
+`sensor_grace_s` is 5 seconds by default, measured separately from each probe's last valid reading. Longer continuous loss from either probe latches a fault, turns heat off and runs the fan at full speed. Valid readings arriving within the window resume normal control automatically. The normal profile endpoint and maximum roast time still end heating during a dropout. Recovery from a latched fault requires the normal reset/retry action. Start still requires both probes to be valid. Holding duty briefly is open-loop control for that interval; validate the recovery window on the physical roaster.
+
+Temperature-limit checks use raw readings and fault immediately, even when the other probe is missing. Control loop stalls still fault after `sensor_timeout_s` (3 seconds by default); a sensor recovery window does not excuse a stalled worker. Software timing is not hard real time. Normal process exit, Ctrl+C and system shutdown remove both outputs. They cannot continue cooling after power removal; normally STOP ROAST and finish cooling before shutting down the Pi. No roast resumes automatically after reboot.
+
+Each probe has an independent scalar Kalman filter in `temperature_filter.py`, with no extra package dependencies. The first valid reading initializes it directly, missing readings are not fed into it, and a gap at least as long as the recovery window resets it. `kalman_process_variance` controls how readily it follows temperature changes; `kalman_measurement_variance` controls smoothing. Both start at 1.0 and can be tuned in Debug. They are initial assumptions, not measured noise specifications. Filtering adds lag, so check PID response on the real roaster after tuning. The calibrated bean estimate now uses filtered temperatures too.
+
+The PID, device readouts and web graphs use filtered temperatures. Raw temperatures remain available in Debug and the sensor payload as `raw_temperature_c`; manual CSVs append `raw_temperature_c` and `raw_temperature_f` columns. Failed readings remain explicit errors rather than being replaced with old or invented measurements. Older settings files gain the three sensor/filter defaults in memory; the removed `cool_difference_c` field is ignored and disappears when settings are saved. Existing user cooling thresholds and times are preserved when loading an old file.
+
+Run the sensor recovery and cooling tests without GPIO:
+
+```bash
+python3 -m unittest discover -s test-scripts -p 'test_roaster_sensors.py' -v
+```
 
 ### Estimated bean temperature and roast end time
 

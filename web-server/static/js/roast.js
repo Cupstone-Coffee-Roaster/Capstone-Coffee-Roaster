@@ -1,7 +1,7 @@
 (() => {
     const panel = document.querySelector('#roast-panel');
     if (!panel) return;
-    let busy = false;
+    let busy = false, connectionError = '';
     const error = document.querySelector('#roast-error');
     function render(data) {
         panel.dataset.state = data.state;
@@ -48,8 +48,17 @@
     async function poll() {
         if (busy) return;
         busy = true;
-        try { await request(); }
-        catch (e) { error.textContent = `${e.message} Check the device display. Readouts may be stale.`; }
+        try {
+            await request();
+            if (error.textContent === connectionError) error.textContent = '';
+            connectionError = '';
+        }
+        catch (e) {
+            panel.dataset.state = 'disconnected';
+            document.querySelector('#roast-state').textContent = 'DISCONNECTED';
+            connectionError = `${e.message} Check the device display. Readouts may be stale.`;
+            error.textContent = connectionError;
+        }
         finally { busy = false; }
     }
     poll(); setInterval(poll, 1000);

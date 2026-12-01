@@ -473,6 +473,9 @@ def run_menu(sensors, simulator=None, roaster=None):
             roast_status = roaster.status() if roaster else {}
             if roast_status.get("state") in ("roasting", "cooling", "fault", "estop", "complete"):
                 page = "Roast"
+            elif page == "Roast" and roast_status.get("state") == "idle":
+                page, notice, roast_selected = "Menu", "", 0
+                previous = update_display(display, draw_screen(page, selected, fonts, sensors_enabled=sensors.enabled), previous)
             if page == "Roast":
                 roast_selected = min(roast_selected, len(roast_actions(roast_status)) - 1)
                 shown = dict(roast_status)
@@ -686,19 +689,21 @@ def roast_actions(status):
 def draw_roast(status, selected, fonts):
     state = status.get("state", "idle")
     flash = int(monotonic()) % 2 == 0
-    color = "#f28a8a" if state == "estop" and flash else "#f6dc72" if state == "cooling" and flash else "#8ed59f" if state == "complete" and flash else "#fffdf9"
+    alert = {"estop": "#ff0000", "cooling": "#ffff00", "complete": "#00ff00"}.get(state)
+    color = (alert if flash else "#000000") if alert else "#fffdf9"
+    ink = ("#000000" if flash else "#ffffff") if alert else "#201a16"
     frame = Image.new("RGB", (WIDTH, HEIGHT), color)
     draw = ImageDraw.Draw(frame)
-    draw.text((12, 10), state.upper(), font=fonts[0], fill="#201a16")
+    draw.text((12, 10), state.upper(), font=fonts[0], fill=ink)
     elapsed = int(status.get("elapsed_s", 0))
     lines = [f"Stage {status.get('stage', 0)}/{status.get('stages', 0)}   {elapsed // 60}:{elapsed % 60:02}"]
     for key, label in (("inlet_c", "Inlet"), ("exhaust_c", "Exhaust")):
         value = status.get(key)
         lines.append(f"{label}: {value:.1f} C" if value is not None else f"{label}: unavailable")
     lines.append(f"Heat {status.get('heater_duty_percent', 0):.0f}%  Fan {status.get('fan_percent', 0):.0f}%")
-    draw.multiline_text((12, 48), "\n".join(lines), font=fonts[1], fill="#201a16", spacing=5)
-    message = "Ready to remove beans" if state == "complete" else "Cooling at full airflow" if state == "cooling" else status.get("message", "")
-    draw.text((12, 151), message[:27], font=fonts[1], fill="#201a16")
+    draw.multiline_text((12, 48), "\n".join(lines), font=fonts[1], fill=ink, spacing=5)
+    message = "Cooling complete" if state == "complete" else status.get("message", "")
+    draw.text((12, 151), message[:27], font=fonts[1], fill=ink)
     for index, (_, label) in enumerate(roast_actions(status)):
         y = 180 + index * 33
         draw.rounded_rectangle((10, y, 230, y + 29), radius=6, fill="#824527" if index == selected else "#eae1d6")

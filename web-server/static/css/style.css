@@ -550,11 +550,20 @@ button.chart-series[aria-pressed="false"] { opacity: .45; }
 #roast-values dd { margin:0; overflow-wrap:anywhere; }
 .roast-buttons { display:flex; flex-wrap:wrap; gap:12px; }
 button.roast-estop { background:#a52e2e; }
-#roast-panel[data-state=cooling] { animation:roast-yellow 2s steps(1) infinite; }
-#roast-panel[data-state=complete] { animation:roast-green 2s steps(1) infinite; }
-@keyframes roast-yellow { 50% { background:#fff0a8; } }
-@keyframes roast-green { 50% { background:#b9eac7; } }
-@media(prefers-reduced-motion:reduce) { #roast-panel[data-state=cooling] { animation:none; background:#fff0a8; } #roast-panel[data-state=complete] { animation:none; background:#b9eac7; } }
+.roast-select-row { display:flex; align-items:center; gap:12px; }
+.roast-select-row > button { flex:0 0 auto; }
+.roast-select-row .roast-status { flex:1; min-width:0; margin:0; text-align:right; font-weight:700; overflow-wrap:anywhere; }
+.roast-status-led {
+    --led-color:#8b9299;
+    display:inline-block; flex:0 0 20px; width:20px; height:20px;
+    border-radius:50%; border:2px solid rgba(0,0,0,.25);
+    background:var(--led-color);
+    box-shadow:inset 0 2px 3px rgba(255,255,255,.55), 0 0 5px var(--led-color);
+}
+#roast-panel[data-state=roasting] .roast-status-led { --led-color:#ff8c00; }
+#roast-panel[data-state=cooling] .roast-status-led { --led-color:#ffff00; }
+#roast-panel[data-state=complete] .roast-status-led { --led-color:#00ff00; }
+#roast-panel:is([data-state=fault], [data-state=estop]) .roast-status-led { --led-color:#ff0000; }
 
 /* Keep the debug interface compact and separate from the customer UI. */
 .debug-page { width:calc(100% - 32px); max-width:1440px; padding:20px 0; font:13px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; color:#111; }
@@ -596,7 +605,3 @@ button.roast-estop { background:#a52e2e; }
     .debug-setting small { grid-column:1/-1; font-size:12px; }
     #debug-readouts { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
 }
-
-#roast-panel[data-state=estop], .debug-status[data-state=estop] { animation:roast-red 2s steps(1) infinite; }
-@keyframes roast-red { 50% { background:#f28a8a; } }
-@media(prefers-reduced-motion:reduce) { #roast-panel[data-state=estop], .debug-status[data-state=estop] { animation:none; background:#f28a8a; } }

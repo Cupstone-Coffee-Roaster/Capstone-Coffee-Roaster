@@ -21,14 +21,18 @@ GROUPS = {
     "Temperature and timing limits": [
         ("max_inlet_c", "Inlet limit (°C)", "Cuts heat and starts fault cooling.", 1, 500, "any"),
         ("max_exhaust_c", "Exhaust limit (°C)", "Cuts heat and starts fault cooling.", 1, 500, "any"),
-        ("sensor_timeout_s", "Maximum control / sample delay (s)", "Must exceed the 1-second sensor sampling interval.", 1.1, 10, "any"),
+        ("sensor_timeout_s", "Maximum control loop delay (s)", "A stalled control loop faults separately from missed sensor readings.", 1.1, 10, "any"),
+        ("sensor_grace_s", "Thermocouple recovery window (s)", "Hold the last duty if inlet data is missing. Fault if either probe has no valid data for longer than this.", 2, 10, "any"),
         ("max_roast_s", "Maximum roast duration (s)", "Hard limit including the estimated-temperature extension.", 1, 3600, "any"),
     ],
     "Cooling": [
         ("cool_below_c", "Both probes below (°C)", "Air-temperature threshold; verify against actual beans and chamber.", 1, 60, "any"),
-        ("cool_difference_c", "Maximum difference between probes (°C)", "Both the absolute threshold and this margin must be satisfied.", 0, 20, "any"),
-        ("cool_hold_s", "Stable cooling period (s)", "Continuous time meeting both temperature conditions.", 1, None, "any"),
+        ("cool_hold_s", "Stable cooling period (s)", "Valid time below the threshold. Brief dropouts pause this timer; warm readings reset it.", 1, None, "any"),
         ("cool_min_s", "Minimum fan cooling time (s)", "Fan runs for at least this long.", 1, None, "any"),
+    ],
+    "Thermocouple smoothing": [
+        ("kalman_process_variance", "Kalman process variance (°C²/s)", "Higher values follow real temperature changes faster with less smoothing.", 0.000001, 10000, "any"),
+        ("kalman_measurement_variance", "Kalman measurement variance (°C²)", "Higher values smooth more but add lag. Tune from measured noise.", 0.000001, 10000, "any"),
     ],
     "GPIO and output setup": [
         ("hardware_enabled", "Enable physical heater and fan outputs", "Restart required. Finish wiring and commissioning first.", None, None, "bool"),
