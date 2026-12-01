@@ -389,6 +389,7 @@ def open_controls(events):
     ):
         watch_encoder(a, b, events)
         select.when_pressed = lambda: events.put("select")
+        back.when_pressed = lambda: events.put("back_pressed")
         back.when_released = lambda: events.put("back")
         yield
 
@@ -446,6 +447,7 @@ def run_menu(sensors, simulator=None, roaster=None):
     profile_selected = 0
     notice = ""
     back_presses = []
+    back_pressed = False
     next_roast_refresh = 0.0
     last_roast_view = None
 
@@ -499,6 +501,14 @@ def run_menu(sensors, simulator=None, roaster=None):
                 action = events.get(timeout=timeout)
             except Empty:
                 continue
+            if action == "back_pressed":
+                back_pressed = True
+                continue
+            if action == "back":
+                # Ignore the release of a Back hold that ended DOOM.
+                if not simulator and not back_pressed:
+                    continue
+                back_pressed = False
             # Only five consecutive Back presses on the main menu count.
             if page == "Menu" and action == "back":
                 now = monotonic()

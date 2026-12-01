@@ -95,6 +95,8 @@ void __wrap_G_BuildTiccmd(ticcmd_t *cmd, int maketic)
     }
     if (firing)
         cmd->buttons |= BT_ATTACK;
+    if (input == 'U')
+        cmd->buttons |= BT_USE;
 }
 
 int main(int argc, char **argv)

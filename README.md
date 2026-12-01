@@ -113,7 +113,8 @@ The simulator saves its settings separately in `data/simulator/roaster_settings.
 
 From the main menu only, press and release Back five times within two seconds.
 Turning the knob, selecting anything or leaving the main menu resets the sequence.
-DOOM uses the knob to turn, Back to fire and the rotary button to quit to the menu.
+DOOM uses the knob to turn, a Back press to fire and the rotary button to use
+(open doors or activate switches). Hold Back for three seconds to quit to the menu.
 Roast starts are blocked while the game is open. E-stop from the web app also exits the game.
 The Back sequence in `app.py` is the only launch entry point. `DOOM/doom_tft.py`
 is its display/input helper and does not launch the game when run directly.

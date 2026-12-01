@@ -4,9 +4,11 @@ import struct
 import subprocess
 from queue import Empty
 from select import select
+from time import monotonic
 
 
 REVERSE_KNOB = False
+QUIT_HOLD_SECONDS = 3.0
 FRAME_WIDTH, FRAME_HEIGHT = 240, 180
 FRAME_BYTES = FRAME_WIDTH * FRAME_HEIGHT * 2
 
@@ -19,6 +21,7 @@ def play(engine, wad, display, events, should_stop=None):
 
     command = [str(engine), "-iwad", str(wad), "-nosound", "-warp", "1", "1"]
     stopped = False
+    back_pressed_at = None
     with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as doom:
         frame = bytearray()
         try:
@@ -33,15 +36,17 @@ def play(engine, wad, display, events, should_stop=None):
                     except Empty:
                         break
                     if action == "select":
-                        stopped = True
-                        break
-                    if action in ("next", "previous"):
+                        pending.extend(b"U")
+                    elif action in ("next", "previous"):
                         clockwise = (action == "next") != REVERSE_KNOB
                         pending.extend(b"R" if clockwise else b"L")
-                    elif action == "back":
-                        # Back is queued on release, so send a short shot.
+                    elif action == "back_pressed":
+                        back_pressed_at = monotonic()
                         pending.extend(b"Ff")
-                if stopped:
+                    elif action == "back":
+                        back_pressed_at = None
+                if back_pressed_at is not None and monotonic() - back_pressed_at >= QUIT_HOLD_SECONDS:
+                    stopped = True
                     break
                 if pending:
                     doom.stdin.write(pending)
