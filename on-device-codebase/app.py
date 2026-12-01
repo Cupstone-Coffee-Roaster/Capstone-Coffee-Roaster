@@ -28,7 +28,7 @@ from roaster import Roaster, Outputs, load_settings
 
 WIDTH, HEIGHT = 240, 320
 ROTATION = 180
-SPI_HZ = 40_000_000
+SPI_HZ = 20_000_000
 USE_BGR = False
 # Backlight control uses BCM GPIO18, physical pin 12.
 BACKLIGHT_PIN = 18

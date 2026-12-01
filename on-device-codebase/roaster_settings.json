@@ -1,5 +1,5 @@
 {
-  "hardware_enabled": false,
+  "hardware_enabled": true,
   "heater_pin": 16,
   "heater_active_high": true,
   "fan_pin": 12,
