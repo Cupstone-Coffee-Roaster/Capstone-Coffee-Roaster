@@ -3,6 +3,9 @@
     if (!panel) return;
     let busy = false, connectionError = '';
     const error = document.querySelector('#roast-error');
+    function formatTemp(value) {
+    return Number.isFinite(value) ? value.toFixed(1) : 'Unavailable';
+    }
     function render(data) {
         panel.dataset.state = data.state;
         document.querySelector('#roast-state').textContent = data.state.toUpperCase();
@@ -13,8 +16,8 @@
             'Outputs': data.hardware_ready ? 'Enabled' : 'Disabled for commissioning',
             Profile: data.profile_name, 'Stage': `${data.stage || 0}/${data.stages || 0}`,
             'Elapsed / profile (s)': `${data.elapsed_s || 0} / ${data.duration_s || 0}`,
-            'Target inlet (°C)': data.target_inlet_c, 'Inlet (°C)': data.inlet_c,
-            'Exhaust (°C)': data.exhaust_c, 'Estimated bean (°C, calibrated only)': data.estimated_bean_c,
+            'Target inlet (°C)': formatTemp(data.target_inlet_c), 'Inlet (°C)': formatTemp(data.inlet_c),
+            'Exhaust (°C)': formatTemp(data.exhaust_c), 'Estimated bean (°C, calibrated only)': formatTemp(data.estimated_bean_c),
             'Heater demand (%)': data.heater_duty_percent, 'Heater relay': data.heater_on ? 'ON' : 'OFF',
             'Fan command (%)': data.fan_percent, 'First crack markers (s)': (data.first_crack_s || []).join(', ') || 'None',
             'End time offset (s)': data.time_offset_s

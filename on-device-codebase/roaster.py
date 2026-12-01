@@ -275,7 +275,7 @@ class Roaster:
                 if self.restart_pending:
                     raise ValueError("Restart the app to apply the saved output settings before roasting.")
                 if not self.outputs.ready:
-                    raise ValueError("Hardware output is disabled. Complete commissioning first.")
+                    raise ValueError("Hardware output is disabled.")
                 if not self.sensors.enabled:
                     self.sensors.toggle()
                 self._poll(now)
@@ -289,7 +289,6 @@ class Roaster:
                 end = self.profile["metadata"].get("estimated_end_c")
                 if end is not None and (isinstance(end, bool) or not isinstance(end, (int, float)) or not isfinite(end) or not 0 < end < 300):
                     raise ValueError("Invalid estimated bean endpoint.")
-                self.state, self.message = "roasting", "Fan preflow, then inlet PID control."
                 self.started = now + self.cfg["preflow_s"]
                 self.elapsed = self.duty = self.offset = 0
                 self.estimate = None
