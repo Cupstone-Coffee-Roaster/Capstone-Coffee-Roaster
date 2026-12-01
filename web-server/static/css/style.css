@@ -560,6 +560,7 @@ button.roast-estop { background:#a52e2e; }
     background:var(--led-color);
     box-shadow:inset 0 2px 3px rgba(255,255,255,.55), 0 0 5px var(--led-color);
 }
+.roast-status-led circle { fill:var(--led-color, #8b9299); }
 #roast-panel[data-state=roasting] .roast-status-led { --led-color:#ff8c00; }
 #roast-panel[data-state=cooling] .roast-status-led { --led-color:#ffff00; }
 #roast-panel[data-state=complete] .roast-status-led { --led-color:#00ff00; }

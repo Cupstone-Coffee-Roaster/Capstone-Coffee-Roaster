@@ -4,6 +4,11 @@ venv/
 env/
 ENV/
 
+# Python bytecode caches
+__pycache__/
+*.pyc
+*.pyo
+
 # On-device thermocouple logs
 /data/
 

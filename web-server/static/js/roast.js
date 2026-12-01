@@ -10,7 +10,7 @@
         const list = document.querySelector('#roast-values');
         list.replaceChildren();
         for (const [label, value] of Object.entries({
-            'Outputs': data.hardware_ready ? 'Enabled / simulated' : 'Disabled for commissioning',
+            'Outputs': data.hardware_ready ? 'Enabled' : 'Disabled for commissioning',
             Profile: data.profile_name, 'Stage': `${data.stage || 0}/${data.stages || 0}`,
             'Elapsed / profile (s)': `${data.elapsed_s || 0} / ${data.duration_s || 0}`,
             'Target inlet (°C)': data.target_inlet_c, 'Inlet (°C)': data.inlet_c,

@@ -3,7 +3,9 @@
     <div class="roast-select-row">
         <button type="button" id="roast-select">Select profile</button>
         <p class="roast-status" role="status"><span id="roast-state">Connecting to roaster…</span></p>
-        <span class="roast-status-led" aria-hidden="true"></span>
+        <svg class="roast-status-led" width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+            <circle cx="10" cy="10" r="9" fill="#8b9299" />
+        </svg>
     </div>
     <p id="roast-message"></p>
     <dl id="roast-values"></dl>

@@ -18,6 +18,18 @@ app = Flask(__name__)
 DATA_DIR = ROOT / "data"
 
 
+@app.url_defaults
+def version_static_assets(endpoint, values):
+    # A changed asset gets a new URL so browsers do not reuse an older copy.
+    if endpoint != "static" or not values.get("filename", "").endswith((".css", ".js")):
+        return
+    try:
+        modified = (Path(app.static_folder) / values["filename"]).stat().st_mtime_ns
+    except OSError:
+        return
+    values.setdefault("v", str(modified))
+
+
 def current_sensor_sample():
     source = app.config.get("CUPSTONE_SENSOR_SOURCE")
     return source() if source else app.config.get("CUPSTONE_SENSOR_SAMPLE", {})
