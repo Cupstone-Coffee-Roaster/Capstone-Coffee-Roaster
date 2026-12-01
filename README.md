@@ -61,10 +61,12 @@ PID output is a 0–80% demand by default, with anti-windup and derivative on th
 
 - STOP ROAST removes heat and starts cooling at 100% fan.
 - FIRST CRACK records an elapsed-time marker. It does not affect control.
-- E-STOP removes heat and fan and latches. The same button changes to RESET E-STOP. Selecting it starts cooling, never heating. The screen flashes red while latched.
+- E-STOP removes heat and fan and latches. The same button changes to RESET E-STOP. Selecting it starts cooling, never heating. The screen stays red while latched.
 - Faults remove heat and run the fan at 100%. A sensor fault cannot declare cooling complete. Restore the fault and reset to return to supervised cooling.
 
-The two interfaces share state. The display shows phase/stage, elapsed time, temperatures, heater demand and fan command. Yellow flashes mean cooling; green flashes mean completion.
+The two interfaces share state. The display shows phase/stage, elapsed time, temperatures, heater demand and fan command. A steady yellow background means cooling; steady green means completion. The web UI uses a steady status LED.
+
+Roast telemetry on the TFT refreshes once per second. State changes, sensor recovery notices and knob/button selections redraw immediately. Unchanged frames do not send SPI data, and text changes use partial updates. This reduces display traffic on the SPI bus shared with the thermocouples without slowing the controller or sensor polling.
 
 Cooling requires both probes at or below 37 °C for 10 seconds of valid readings, and at least 60 seconds of fan cooling. The probes no longer have to match each other. Both raw and filtered values must be below the threshold. A brief dropout pauses the hold timer without counting missing time; a warm reading resets it. The screen and Debug page show cooling progress. These are initial settings, not proof that every bean or surface is safe to touch; validate them against actual bean/chamber temperatures.
 

@@ -446,6 +446,8 @@ def run_menu(sensors, simulator=None, roaster=None):
     profile_selected = 0
     notice = ""
     back_presses = []
+    next_roast_refresh = 0.0
+    last_roast_view = None
 
     # Desktop events and GPIO events use the same menu actions.
     with (
@@ -478,10 +480,16 @@ def run_menu(sensors, simulator=None, roaster=None):
                 previous = update_display(display, draw_screen(page, selected, fonts, sensors_enabled=sensors.enabled), previous)
             if page == "Roast":
                 roast_selected = min(roast_selected, len(roast_actions(roast_status)) - 1)
-                shown = dict(roast_status)
-                if notice:
-                    shown["message"] = notice
-                previous = update_display(display, draw_roast(shown, roast_selected, fonts), previous)
+                now = monotonic()
+                view = (roast_status.get("state"), roast_selected, notice, roast_status.get("sensor_waiting"))
+                # Refresh telemetry once a second; show state and control changes immediately.
+                if now >= next_roast_refresh or view != last_roast_view:
+                    shown = dict(roast_status)
+                    if notice:
+                        shown["message"] = notice
+                    previous = update_display(display, draw_roast(shown, roast_selected, fonts), previous)
+                    next_roast_refresh = now + 1.0
+                    last_roast_view = view
             try:
                 # Wait for input until the next sensor reading is due.
                 timeout = 0.2
@@ -688,10 +696,9 @@ def roast_actions(status):
 
 def draw_roast(status, selected, fonts):
     state = status.get("state", "idle")
-    flash = int(monotonic()) % 2 == 0
     alert = {"estop": "#ff0000", "cooling": "#ffff00", "complete": "#00ff00"}.get(state)
-    color = (alert if flash else "#000000") if alert else "#fffdf9"
-    ink = ("#000000" if flash else "#ffffff") if alert else "#201a16"
+    color = alert or "#fffdf9"
+    ink = "#000000" if alert else "#201a16"
     frame = Image.new("RGB", (WIDTH, HEIGHT), color)
     draw = ImageDraw.Draw(frame)
     draw.text((12, 10), state.upper(), font=fonts[0], fill=ink)

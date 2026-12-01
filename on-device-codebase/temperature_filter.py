@@ -1,6 +1,3 @@
-# Smooth one temperature channel without mixing the two probes.
-
-
 class TemperatureFilter:
     def __init__(self):
         self.reset()
