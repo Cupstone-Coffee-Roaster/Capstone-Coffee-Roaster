@@ -289,6 +289,7 @@ class Roaster:
                 end = self.profile["metadata"].get("estimated_end_c")
                 if end is not None and (isinstance(end, bool) or not isinstance(end, (int, float)) or not isfinite(end) or not 0 < end < 300):
                     raise ValueError("Invalid estimated bean endpoint.")
+                self.state, self.message = "roasting", "Fan preflow, then inlet PID control."
                 self.started = now + self.cfg["preflow_s"]
                 self.elapsed = self.duty = self.offset = 0
                 self.estimate = None

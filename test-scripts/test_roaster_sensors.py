@@ -57,6 +57,27 @@ class SensorTests(unittest.TestCase):
         self.roaster.command("start")
         self.advance(4)
 
+    def test_start_enters_roasting_and_keeps_fan_running_through_preflow(self):
+        for initial_state in ("idle", "complete"):
+            with self.subTest(initial_state=initial_state):
+                self.setUp()
+                self.roaster.state = initial_state
+                self.roaster.command("start")
+                status = self.roaster.status()
+                self.assertEqual(status["state"], "roasting")
+                self.assertEqual(status["fan_percent"], 55)
+                self.assertFalse(status["heater_on"])
+                self.advance(self.cfg["preflow_s"] - 0.1)
+                self.assertEqual(self.roaster.state, "roasting")
+                self.assertEqual(self.outputs.fan_percent, 55)
+                self.assertFalse(self.outputs.heater_on)
+                self.assertEqual(self.roaster.elapsed, 0)
+                self.advance(1.1)
+                self.assertEqual(self.roaster.state, "roasting")
+                self.assertEqual(self.outputs.fan_percent, 55)
+                self.assertTrue(self.outputs.heater_on)
+                self.assertGreater(self.roaster.elapsed, 0)
+
     def test_one_bad_read_holds_heat_without_fault(self):
         self.start()
         self.assertTrue(self.outputs.heater_on)
@@ -474,6 +495,19 @@ class SensorTests(unittest.TestCase):
             for value in values:
                 bad = dict(self.cfg); bad[key] = value
                 with self.assertRaises(ValueError): validate_settings(bad)
+
+    def test_web_start_reports_roasting_after_first_control_tick(self):
+        web = runpy.run_path(str(ROOT/"web-server/web-app.py"))["app"]
+        web.config["CUPSTONE_ROASTER"] = self.roaster
+        with web.test_client() as client:
+            response = client.post("/api/roast", json={"action": "start"})
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.get_json()["state"], "roasting")
+            self.advance(0.1)
+            status = client.get("/api/roast").get_json()
+            self.assertEqual(status["state"], "roasting")
+            self.assertEqual(status["fan_percent"], 55)
+            self.assertFalse(status["heater_on"])
 
     def test_web_api_publishes_raw_filtered_and_waiting(self):
         web = runpy.run_path(str(ROOT/"web-server/web-app.py"))["app"]
