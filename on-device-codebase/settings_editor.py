@@ -13,7 +13,7 @@ GROUPS = {
     ],
     "Heater and airflow": [
         ("heater_max_percent", "Maximum heater demand (%)", "Upper limit on PID demand.", 0.1, 100, "any"),
-        ("relay_window_s", "Mechanical relay window (s)", "At least 30 seconds to avoid rapid switching.", 30, None, "any"),
+        ("relay_window_s", "Mechanical relay window (s)", "Positive duty window; must fit the minimum pulse and off gap.", None, None, "any"),
         ("relay_min_pulse_s", "Minimum relay pulse / off gap (s)", "At least 2 seconds and no more than half the window.", 2, None, "any"),
         ("fan_min_percent", "Minimum roast airflow command (%)", "Profiles below this command are rejected. This is not measured airflow.", 0.1, 100, "any"),
         ("preflow_s", "Fan preflow (s)", "Fan lead time before heating starts.", 0.1, None, "any"),

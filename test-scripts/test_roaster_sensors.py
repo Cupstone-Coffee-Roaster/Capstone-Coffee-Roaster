@@ -1,6 +1,7 @@
 # Test sensor recovery and cooling without GPIO or a heating element.
 import csv
 from io import StringIO
+from html.parser import HTMLParser
 import json
 from pathlib import Path
 import runpy
@@ -487,6 +488,82 @@ class SensorTests(unittest.TestCase):
             self.assertEqual(info["saved"]["sensor_grace_s"], 5)
             self.roaster.save_settings(normalized, info["revision"])
             self.assertEqual(set(read_document(path)[0]), set(FIELDS))
+
+    def test_short_relay_windows_are_allowed(self):
+        for window in (4, 10, 15, 29.5):
+            with self.subTest(window=window):
+                settings = validate_settings(dict(self.cfg, relay_window_s=window))
+                self.assertEqual(settings["relay_window_s"], window)
+
+    def test_invalid_relay_timing_is_rejected(self):
+        cases = [
+            {"relay_window_s": 0}, {"relay_window_s": -1},
+            {"relay_window_s": float("nan")}, {"relay_window_s": float("inf")},
+            {"relay_window_s": True}, {"relay_window_s": 3.9},
+            {"relay_window_s": 10, "relay_min_pulse_s": 1},
+            {"relay_window_s": 10, "relay_min_pulse_s": 5.1},
+        ]
+        for changes in cases:
+            with self.subTest(changes=changes):
+                with self.assertRaises(ValueError):
+                    validate_settings(dict(self.cfg, **changes))
+
+    def test_short_relay_window_preserves_pulses_off_gaps_and_stop(self):
+        self.cfg.update(relay_window_s=10, heater_max_percent=40)
+        self.start()
+        self.assertTrue(self.outputs.heater_on)
+        self.assertEqual(self.roaster.pulse, 4)
+        self.advance(2.9)
+        self.assertTrue(self.outputs.heater_on)
+        self.advance(0.1)
+        self.assertFalse(self.outputs.heater_on)
+        self.advance(5.9)
+        self.assertFalse(self.outputs.heater_on)
+        self.advance(0.1)
+        self.assertTrue(self.outputs.heater_on)
+        self.assertEqual(self.roaster.window, 1)
+        self.roaster.command("stop")
+        self.assertFalse(self.outputs.heater_on)
+        self.assertEqual(self.outputs.fan_percent, 100)
+
+    def test_web_debug_can_save_a_short_relay_window(self):
+        class Inputs(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.window = None
+
+            def handle_starttag(self, tag, attributes):
+                attributes = dict(attributes)
+                if tag == "input" and attributes.get("name") == "relay_window_s":
+                    self.window = attributes
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)/"settings.json"
+            path.write_text(json.dumps(self.cfg))
+            self.roaster.settings_path = path
+            web = runpy.run_path(str(ROOT/"web-server/web-app.py"))["app"]
+            web.config["CUPSTONE_ROASTER"] = self.roaster
+            with web.test_client() as client:
+                form = Inputs()
+                form.feed(client.get("/debug").get_data(as_text=True))
+                self.assertIsNotNone(form.window)
+                self.assertNotIn("min", form.window)
+                info = client.get("/api/roaster-settings").get_json()
+                settings = dict(info["saved"], relay_window_s=10)
+                response = client.post("/api/roaster-settings", json={
+                    "settings": settings, "revision": info["revision"]})
+                self.assertEqual(response.status_code, 200)
+                saved = response.get_json()
+                self.assertEqual(saved["active"]["relay_window_s"], 10)
+                self.assertEqual(saved["restart_pending"], [])
+                self.assertEqual(read_document(path)[0]["relay_window_s"], 10)
+                self.assertFalse(self.outputs.heater_on)
+                self.assertEqual(self.outputs.fan_percent, 0)
+                response = client.post("/api/roaster-settings", json={
+                    "settings": dict(settings, relay_window_s=0),
+                    "revision": saved["revision"]})
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(read_document(path)[0]["relay_window_s"], 10)
 
     def test_bad_filter_and_grace_settings_rejected(self):
         for key, values in (("kalman_process_variance", [0, -1, float("nan")]),

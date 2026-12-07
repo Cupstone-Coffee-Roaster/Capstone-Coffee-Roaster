@@ -43,7 +43,7 @@ Settings are located in `on-device-codebase/roaster_settings.json`. Real GPIO ou
 
 Both thermocouples must provide healthy readings before starting a roast.
 
-The Power Relay FeatherWing is driven active-high. The roaster uses its normally-open contact arrangement so de-energizing the relay removes heater power. The FeatherWing 3191 is a mechanical relay. The program uses 30-second duty windows with at least 2-second normal pulses and off gaps. Heater demand is latched at the start of each window. An above-target reading cuts the rest of the pulse; stop and fault commands always cut heat immediately.
+The Power Relay FeatherWing is driven active-high. The roaster uses its normally-open contact arrangement so de-energizing the relay removes heater power. The FeatherWing 3191 is a mechanical relay. The default duty window is 30 seconds and can be shortened from the debug page. Each window must fit the configured minimum pulse and off gap, both at least 2 seconds. Heater demand is latched at the start of each window. An above-target reading cuts the rest of the pulse; stop and fault commands always cut heat immediately.
 
 
 ### Commissioning Checklist
@@ -105,7 +105,7 @@ Open Debug in the navigation bar, or `/debug`, while the on-device app is runnin
 
 Save settings only while idle or fully cooled. Control settings apply immediately for the next roast. GPIO pins, relay polarity, fan PWM frequency and hardware enable are saved but need an app restart. Starting a new roast is blocked until pending output changes are applied or reverted to the active values. Saving does not restart the app or energize outputs. Restart the Python app or its systemd service on the Pi after reviewing pending changes.
 
-Validation keeps the mechanical relay timing limits, the 15-second estimate bound, finite numeric values, valid pin assignments and cooling thresholds. Simultaneous edits from an old browser tab cannot silently overwrite newer saved settings. Reload saved settings discards unsaved form edits. A write failure leaves the previous file and active settings intact.
+Validation requires a positive relay window that fits the minimum pulse and off gap, the 15-second estimate bound, finite numeric values, valid pin assignments and cooling thresholds. Simultaneous edits from an old browser tab cannot silently overwrite newer saved settings. Reload saved settings discards unsaved form edits. A write failure leaves the previous file and active settings intact.
 
 The simulator saves its settings separately in `data/simulator/roaster_settings.json` and uses that copy on subsequent launches. This lets you test edits without changing physical-device configuration. A standalone Flask process without the controller shows an unavailable message and cannot save settings.
 

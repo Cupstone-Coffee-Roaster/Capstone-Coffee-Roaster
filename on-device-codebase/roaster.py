@@ -37,8 +37,10 @@ def validate_settings(settings):
             raise ValueError(f"{label} is outside its allowed range.")
         if step == 1 and value % 1:
             raise ValueError(f"{label} must be a whole GPIO number.")
-    if settings["relay_window_s"] < 30 or not 2 <= settings["relay_min_pulse_s"] <= settings["relay_window_s"] / 2:
-        raise ValueError("Use at least a 30 second window and 2 second pulses for the mechanical relay.")
+    if settings["relay_window_s"] <= 0:
+        raise ValueError("Relay window must be positive.")
+    if not 2 <= settings["relay_min_pulse_s"] <= settings["relay_window_s"] / 2:
+        raise ValueError("Relay pulse/off gap must be at least 2 seconds and no more than half the window.")
     if not 0 < settings["heater_max_percent"] <= 100 or not 0 < settings["fan_min_percent"] <= 100:
         raise ValueError("Output limits must be between 0 and 100 percent.")
     for key in ("preflow_s", "sensor_timeout_s", "cool_hold_s", "cool_min_s", "max_roast_s", "estimate_tau_s", "fan_pwm_hz"):
