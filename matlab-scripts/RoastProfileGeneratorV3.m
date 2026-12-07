@@ -323,8 +323,23 @@ set([uiax, hLineTemp, hPtsTemp, hLineSpeed, hPtsSpeed], 'ButtonDownFcn', @onAxes
                 return
             end
 
-            % Restore units ('F' or 'C') if present in the JSON import
-            if isfield(loadedData, 'units') && ismember(loadedData.units, {'F', 'C'})
+            pts = loadedData.points;
+            numPts = numel(pts);
+            newRaw = NaN(numPts, 3);
+
+            % Check whether JSON uses the new schema (time_s / inlet_c) or legacy schema
+            isNewSchema = isfield(pts, 'time_s') || isfield(pts, 'inlet_c');
+
+            if isNewSchema
+                % New schema stores temperatures in Celsius; switch UI to C
+                currentUnit = 'C';
+                ddUnits.Value = 'C';
+                maxTempLimit = 260;
+                uitab.ColumnName{2} = 'Temp (C)';
+                yyaxis(uiax, 'left');
+                ylabel(uiax, 'Temp (C)');
+                ylim(uiax, [0, maxTempLimit]);
+            elseif isfield(loadedData, 'units') && ismember(loadedData.units, {'F', 'C'})
                 currentUnit = loadedData.units;
                 ddUnits.Value = currentUnit;
                 if strcmp(currentUnit, 'C')
@@ -338,34 +353,35 @@ set([uiax, hLineTemp, hPtsTemp, hLineSpeed, hPtsSpeed], 'ButtonDownFcn', @onAxes
                 ylim(uiax, [0, maxTempLimit]);
             end
 
-            % Restore interpolation mode if present in JSON import and
-            % valid
+            % Restore interpolation mode if present in JSON import and valid
             if isfield(loadedData, 'interpolation') && ismember(loadedData.interpolation, ddInterp.Items)
                 ddInterp.Value = loadedData.interpolation;
             end
 
-            % Extract points into rawData
-            pts = loadedData.points;
-            numPts = numel(pts);
-            newRaw = NaN(numPts, 3);
-
+            % Extract points into rawData (supports both new and legacy schemas)
             for k = 1:numPts
-                if isfield(pts(k), 'time') && ~isempty(pts(k).temperature)
+                if isfield(pts(k), 'time_s') && ~isempty(pts(k).time_s)
+                    newRaw(k, 1) = round(pts(k).time_s / 60, 2); % Convert seconds back to minutes
+                elseif isfield(pts(k), 'time') && ~isempty(pts(k).time)
                     newRaw(k, 1) = pts(k).time;
                 end
-                if isfield(pts(k), 'temperature') && ~isempty(pts(k).temperature)
+
+                if isfield(pts(k), 'inlet_c') && ~isempty(pts(k).inlet_c)
+                    newRaw(k, 2) = pts(k).inlet_c;
+                elseif isfield(pts(k), 'temperature') && ~isempty(pts(k).temperature)
                     newRaw(k, 2) = pts(k).temperature;
                 end
-                if isfield(pts(k), 'fan_speed_percent') && ~isempty(pts(k).fan_speed_percent)
+
+                if isfield(pts(k), 'fan_percent') && ~isempty(pts(k).fan_percent)
+                    newRaw(k, 3) = pts(k).fan_percent;
+                elseif isfield(pts(k), 'fan_speed_percent') && ~isempty(pts(k).fan_speed_percent)
                     newRaw(k, 3) = pts(k).fan_speed_percent;
                 end
             end
 
             rawData = newRaw;
 
-            % Reset X-axis to [0, 15] before updatePlot auto-expands if
-            % needed
-
+            % Reset X-axis to [0, 15] before updatePlot auto-expands if needed
             xlim(uiax, [0, 15]);
             onModeChange(ddMode, []);
             updatePlot();
@@ -389,18 +405,46 @@ set([uiax, hLineTemp, hPtsTemp, hLineSpeed, hPtsSpeed], 'ButtonDownFcn', @onAxes
             return
         end
 
-        profileStruct.units = currentUnit;
-        profileStruct.interpolation = ddInterp.Value;
-        profileStruct.created = char(datetime('now', 'Format', 'yyyy-MM-dd HH:mm:ss'));
-        profileStruct.points = struct('time', num2cell(exportRows(:, 1)), 'temperature', num2cell(exportRows(:, 2)), 'fan_speed_percent', num2cell(exportRows(:, 3)));
-        
+        % Convert time from minutes to seconds
+        timeSeconds = round(exportRows(:, 1) * 60);
+
+        % Ensure inlet_c is in Celsius regardless of current display units
+        if strcmp(currentUnit, 'F')
+            inletCelsius = round((exportRows(:, 2) - 32) * 5/9, 1);
+        else
+            inletCelsius = round(exportRows(:, 2), 1);
+        end
+
+        fanPercent = round(exportRows(:, 3), 1);
+
+        % Build the points array of structs
+        pointsStruct = struct('time_s', num2cell(timeSeconds), 'inlet_c', num2cell(inletCelsius),'fan_percent', num2cell(fanPercent));
+
+        % Build the top-level profile structure matching the requested schema
+        profileStruct = struct();
+        profileStruct.name = sprintf('City %s 40 g', char(183));
+        profileStruct.dose_g = 40;
+        profileStruct.points = pointsStruct;
+
+        % Build the metadata block
+        metaStruct = struct();
+        metaStruct.category = 'generic';
+        metaStruct.roast_level = 'city';
+        metaStruct.bean = '';
+        metaStruct.notes = 'Light roast target, around the completion of first crack.';
+        metaStruct.warnings = [];     
+        metaStruct.generic = true;
+        metaStruct.source_id = [];
+
+        profileStruct.metadata = metaStruct;
+
         jsontext = jsonencode(profileStruct, 'PrettyPrint', true);
-        fid = fopen(fullfile(path, file), 'w');
+        jsontext = strrep(jsontext, '"warnings": null', '"warnings": []');
+        fid = fopen(fullfile(path, file), 'w', 'n', 'UTF-8');
         fprintf(fid, '%s', jsontext);
         fclose(fid);
 
         uialert(fig, sprintf('Saved %d points to %s', size(exportRows, 1), file), 'Export Successful', 'Icon', 'success');
-
     end
 
     function clearData(~, ~)
